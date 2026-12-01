@@ -9,7 +9,7 @@ import { RevenueChartCard } from "@/components/application/dashboard/revenue-cha
 import { OrdersChartCard } from "@/components/application/dashboard/orders-chart-card";
 import { Button, ButtonLink } from "@/components/base/buttons/button";
 import { cx } from "@/utils/cx";
-import { useData, type Data } from "../lib/store";
+import { lineItems, useData, type Data } from "../lib/store";
 import {
   daysBetween, daysToBirthday, delta, fromISO, inRange, money, money0, MONTHS_SHORT, nlDate, periodRange, today, type Period,
 } from "../lib/format";
@@ -18,6 +18,8 @@ import { PeriodSwitch, waLink } from "../ui/shared";
 import { ApptCard, useApptFlow } from "./Afspraken";
 import { isLow } from "./Voorraad";
 import { backupAge, hasData } from "./Instellingen";
+import { getCloud } from "../lib/cloud";
+import { useCloudStatus } from "../lib/autobackup";
 
 function metrics(d: Data, from: string, to: string) {
   const sales = d.sales.filter((s) => inRange(s.date, from, to));
@@ -26,7 +28,7 @@ function metrics(d: Data, from: string, to: string) {
   const appts = d.appointments.filter((a) => inRange(a.date, from, to));
   const done = appts.filter((a) => a.status === "voltooid");
   const noShow = appts.filter((a) => a.status === "no-show").length;
-  const treatmentRevenue = sales.filter((s) => s.category === "Behandeling").reduce((t, s) => t + s.amount, 0);
+  const treatmentRevenue = done.reduce((t, a) => t + a.price, 0);
   return {
     omzet, kosten, winst: omzet - kosten, done: done.length, noShow,
     noShowRate: done.length + noShow > 0 ? (noShow / (done.length + noShow)) * 100 : 0,
@@ -61,7 +63,7 @@ function AlertRow({ icon: Icon, tone, title, text, action }: { icon: typeof RiAd
   return (
     <li className="flex items-start gap-3 py-3">
       <span className={cx("flex size-9 shrink-0 items-center justify-center rounded-full",
-        tone === "error" ? "bg-background-secondary-default text-foreground-icon-error" : tone === "warn" ? "bg-accent-50 text-accent-600" : "bg-background-secondary-default text-foreground-icon-secondary")}>
+        tone === "error" ? "bg-background-secondary-default text-foreground-icon-error" : tone === "warn" ? "bg-accent-950 text-accent-400" : "bg-background-secondary-default text-foreground-icon-secondary")}>
         <Icon className="size-5" aria-hidden />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -77,6 +79,7 @@ export function Overzicht() {
   const d = useData();
   const [period, setPeriod] = useState<Period>("maand");
   const flow = useApptFlow();
+  useCloudStatus(); // opnieuw tekenen als de online back-up verandert
   const t = today();
   const r = periodRange(period);
   const cur = metrics(d, r.from, r.to);
@@ -85,11 +88,11 @@ export function Overzicht() {
 
   const nsDiff = Math.round((cur.noShowRate - prev.noShowRate) * 10) / 10;
   const stats: Stat[] = [
-    { icon: RiCoinsLine, tone: "blue", label: `Omzet ${r.label}`, value: money0(cur.omzet), ...delta(cur.omzet, prev.omzet), caption: prevLabel, hint: "Alle betalingen in de kassa (cash + bank)." },
-    { icon: RiLineChartLine, tone: "emerald", label: "Winst", value: money0(cur.winst), ...delta(cur.winst, prev.winst), caption: `kosten ${money0(cur.kosten)}`, hint: "Omzet min geboekte kosten. Zonder alle kosten geboekt is dit te rooskleurig." },
-    { icon: RiScissorsCutLine, tone: "purple", label: "Behandelingen", value: String(cur.done), ...delta(cur.done, prev.done), caption: `gem. ${money0(cur.avgTicket)}/bezoek`, hint: "Afgerekende afspraken." },
+    { icon: RiCoinsLine, tone: "gold", label: `Omzet ${r.label}`, value: money0(cur.omzet), ...delta(cur.omzet, prev.omzet), caption: prevLabel, hint: "Alle betalingen in de kassa (cash + bank)." },
+    { icon: RiLineChartLine, tone: "gold", label: "Winst", value: money0(cur.winst), ...delta(cur.winst, prev.winst), caption: `kosten ${money0(cur.kosten)}`, hint: "Omzet min geboekte kosten. Zonder alle kosten geboekt is dit te rooskleurig." },
+    { icon: RiScissorsCutLine, tone: "gold", label: "Behandelingen", value: String(cur.done), ...delta(cur.done, prev.done), caption: `gem. ${money0(cur.avgTicket)}/bezoek`, hint: "Afgerekende afspraken. Gemiddelde = behandelprijs zonder toeslagen." },
     {
-      icon: RiUserForbidLine, tone: "orange", label: "No-shows", value: `${Math.round(cur.noShowRate)}%`,
+      icon: RiUserForbidLine, tone: "gold", label: "No-shows", value: `${Math.round(cur.noShowRate)}%`,
       delta: nsDiff === 0 ? "0 pp" : `${nsDiff > 0 ? "+" : ""}${nsDiff.toLocaleString("nl-NL")} pp`,
       deltaColor: nsDiff > 0 ? "rose" : nsDiff < 0 ? "lime" : "neutral",
       caption: `${cur.noShow} keer niet gekomen`, hint: "Aandeel van de afspraken waarbij de klant niet kwam. Boven 10%: overweeg een aanbetaling.",
@@ -113,13 +116,13 @@ export function Overzicht() {
   // Top behandelingen: prijs van de afspraak naar rato verdeeld over de behandelingen
   const svc = new Map<string, { count: number; revenue: number }>();
   for (const a of cur.appts.filter((x) => x.status === "voltooid")) {
-    const list = a.serviceIds.map((id) => d.services.find((s) => s.id === id)).filter(Boolean) as Data["services"];
-    const base = list.reduce((t2, s) => t2 + s.price, 0);
-    for (const s of list) {
-      const e = svc.get(s.name) ?? { count: 0, revenue: 0 };
-      e.count += 1;
-      e.revenue += base > 0 ? (a.price * s.price) / base : a.price / list.length;
-      svc.set(s.name, e);
+    const lines = lineItems(d, a);
+    const base = lines.reduce((t2, l) => t2 + l.amount, 0);
+    for (const l of lines) {
+      const e = svc.get(l.service.name) ?? { count: 0, revenue: 0 };
+      e.count += l.qty;
+      e.revenue += base > 0 ? (a.price * l.amount) / base : a.price / lines.length;
+      svc.set(l.service.name, e);
     }
   }
   const topSvc = [...svc.entries()].map(([label, v]) => ({ label, value: v.revenue, sub: `${v.count}×` })).sort((a, b) => b.value - a.value).slice(0, 6);
@@ -148,17 +151,17 @@ export function Overzicht() {
   const age = backupAge(d);
 
   const setup = [
-    { done: d.services.length > 0, label: "Prijslijst invoeren", href: "#/behandelingen", icon: RiPriceTag3Line },
+    { done: d.services.length > 0 && d.services.filter((x) => x.active).every((x) => x.duration > 0), label: "Duur per behandeling invullen", href: "#/behandelingen", icon: RiPriceTag3Line },
     { done: d.expenses.some((e) => e.fixed), label: "Vaste lasten boeken (huur, elektra…)", href: "#/kosten", icon: RiReceiptLine },
     { done: d.stock.length > 0, label: "Voorraad invoeren", href: "#/voorraad", icon: RiArchiveLine },
     { done: d.appointments.length > 0, label: "Eerste afspraak inplannen", href: "#/afspraken", icon: RiAddLine },
-    { done: !!d.settings.lastBackupAt, label: "Eerste back-up maken", href: "#/instellingen", icon: RiShieldCheckLine },
+    { done: !!getCloud(), label: "Online back-up koppelen", href: "#/instellingen", icon: RiShieldCheckLine },
   ];
   const setupOpen = setup.filter((s) => !s.done).length;
 
   const alerts: ReactNode[] = [];
   if (hasData(d) && age > 7)
-    alerts.push(<AlertRow key="bk" icon={RiShieldCheckLine} tone="error" title={d.settings.lastBackupAt ? `Laatste back-up is ${age} dagen oud` : "Nog geen back-up gemaakt"} text="Zonder back-up ben je alles kwijt als de browser wordt gewist." action={<ButtonLink size="small" variant="secondary" href="#/instellingen">Back-up</ButtonLink>} />);
+    alerts.push(<AlertRow key="bk" icon={RiShieldCheckLine} tone="error" title={age < Infinity ? `Laatste back-up is ${age} dagen oud` : "Nog geen back-up"} text="Koppel de online back-up, dan gaat dit vanzelf." action={<ButtonLink size="small" variant="secondary" href="#/instellingen">Back-up</ButtonLink>} />);
   if (overdue.length)
     alerts.push(<AlertRow key="od" icon={RiErrorWarningLine} tone="error" title={`${overdue.length} afspraak${overdue.length === 1 ? "" : "en"} niet afgerekend`} text="Staan nog op gepland terwijl de datum voorbij is." action={<Button size="small" variant="secondary" onClick={() => flow.open(overdue[0])}>Bekijk</Button>} />);
   if (low.length)
@@ -189,7 +192,7 @@ export function Overzicht() {
             {setup.map((s) => (
               <li key={s.label}>
                 <a href={s.href} className={cx("flex h-full items-center gap-2 rounded-xl border p-3 text-body-medium outline-none transition-colors duration-150 hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring", s.done ? "border-separator-border text-text-tertiary line-through" : "border-border-button-default text-text-primary")}>
-                  {s.done ? <RiCheckboxCircleLine className="size-5 shrink-0 text-foreground-icon-tertiary" aria-hidden /> : <s.icon className="size-5 shrink-0 text-accent-600" aria-hidden />}
+                  {s.done ? <RiCheckboxCircleLine className="size-5 shrink-0 text-foreground-icon-tertiary" aria-hidden /> : <s.icon className="size-5 shrink-0 text-accent-500" aria-hidden />}
                   <span className="flex-1">{s.label}</span>
                   {!s.done && <RiArrowRightLine className="size-4 text-foreground-icon-tertiary" aria-hidden />}
                 </a>

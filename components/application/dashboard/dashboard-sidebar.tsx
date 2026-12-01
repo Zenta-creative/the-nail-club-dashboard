@@ -26,7 +26,6 @@ import {
   RiSideBarFill,
   RiUserSmileLine,
 } from "@remixicon/react";
-import { Avatar } from "@/components/base/avatar/avatar";
 import { ThemeToggle } from "@/components/application/theme/theme-toggle";
 import { Counter } from "@/components/base/badges/counter";
 import { CloseButton } from "@/components/base/buttons/close-button";
@@ -114,20 +113,20 @@ function NavItem({
         "transition-[width,background-color] duration-300 ease-in-out",
         collapsed ? "w-9" : "w-full",
         isSelected
-          ? "bg-linear-to-b from-accent-500 to-accent-600 shadow-nav-selected"
+          ? "bg-accent-950 ring-1 ring-inset ring-accent-800"
           : "hover:bg-background-secondary-hover",
       )}
     >
       <span className="flex min-w-0 items-center gap-2">
         <Icon
-          className={cx("size-5 shrink-0", isSelected ? "text-white" : "text-foreground-icon-secondary")}
+          className={cx("size-5 shrink-0", isSelected ? "text-accent-500" : "text-foreground-icon-secondary")}
           aria-hidden
         />
         <Collapsible collapsed={collapsed}>
           <span
             className={cx(
               "text-body-medium whitespace-nowrap",
-              isSelected ? "text-white" : "text-text-secondary",
+              isSelected ? "text-accent-300" : "text-text-secondary",
             )}
           >
             {label}
@@ -220,10 +219,12 @@ export function DashboardSidebar({
   className,
   brandName = "The Nail Club",
   brandCaption = "Dashboard",
+  brandMonogram = "NC",
   secondary = [],
 }: {
   brandName?: string;
   brandCaption?: string;
+  brandMonogram?: string;
   /** Bottom rows (Back-up, Instellingen). */
   secondary?: DashboardNavItem[];
   /** Rendered inside the mobile drawer: always expanded, close button instead of collapse. */
@@ -353,11 +354,13 @@ export function DashboardSidebar({
                 : "max-w-[206px] scale-100 opacity-100",
             )}
           >
-            <div className={cx("flex min-w-0 items-center gap-2", collapsed && "justify-center")}>
-              <Avatar size="md" initials={brandName.trim().charAt(0).toUpperCase() || "N"} />
+            <div className={cx("flex min-w-0 items-center gap-2.5", collapsed && "justify-center")}>
+              <span aria-hidden className="flex h-11 w-9 shrink-0 items-center justify-center rounded-full border border-accent-700 font-display text-[15px] font-semibold italic text-accent-500">
+                {brandMonogram}
+              </span>
               <Collapsible collapsed={collapsed}>
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate text-body-medium text-text-primary">{brandName}</span>
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="brand-caps truncate text-[13px] leading-tight text-accent-300">{brandName}</span>
                   <span className="truncate text-caption-1-medium text-text-tertiary">{brandCaption}</span>
                 </span>
               </Collapsible>

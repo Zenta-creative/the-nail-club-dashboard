@@ -2,10 +2,16 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nProvider } from "react-aria-components";
 import "@fontsource-variable/inter";
+import "@fontsource/playfair-display/latin-600-italic.css";
+import "@fontsource/cormorant-garamond/latin-500.css";
+import "@fontsource/cormorant-garamond/latin-600.css";
 import "@/styles/globals.css";
 import { Toaster } from "@/components/base/toast/toast";
 import { TemplateCopyProvider } from "@/components/foundations/template-copy/template-copy";
 import App from "./App";
+import { startAutoBackup } from "./lib/autobackup";
+
+startAutoBackup();
 
 // Vertaling van de vaste Engelse teksten in BoardUI-componenten.
 const NL: Record<string, string> = {

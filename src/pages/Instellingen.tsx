@@ -1,48 +1,199 @@
-import { useRef, useState } from "react";
-import { RiDownloadLine, RiShieldCheckLine, RiUploadLine } from "@remixicon/react";
+import { useEffect, useRef, useState } from "react";
+import { RiCloudLine, RiDownloadLine, RiHistoryLine, RiLinkUnlink, RiShieldCheckLine, RiUploadCloud2Line, RiUploadLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
 import { AlertDialog } from "@/components/base/modal/modal";
 import { toast } from "@/components/base/toast/toast";
 import { downloadBackup, hasSaveError, replaceAll, resetAll, updateSettings, useData, validate, type Data } from "../lib/store";
-import { daysBetween, nlDate, today } from "../lib/format";
-import { Card, PageHeader } from "../ui/kit";
+import { daysBetween, localDay, money, nlDate, today } from "../lib/format";
+import { connectCloud, fetchBackup, forgetCloud, getCloud, listBackups } from "../lib/cloud";
+import { backupNow, cloudLastAt, markCloudConnected, useCloudStatus } from "../lib/autobackup";
+import { Card, FormGrid, MoneyInput, NumInput, PageHeader, Pick } from "../ui/kit";
 
-export const backupAge = (d: Data) => (d.settings.lastBackupAt ? daysBetween(d.settings.lastBackupAt.slice(0, 10), today()) : Infinity);
-export const hasData = (d: Data) => d.appointments.length + d.sales.length + d.expenses.length + d.clients.length + d.services.length + d.stock.length > 0;
+/** Dagen sinds de meest recente back-up, lokaal (download) of online. */
+export const backupAge = (d: Data) => {
+  const dates = [d.settings.lastBackupAt, cloudLastAt()].filter(Boolean) as string[];
+  if (!dates.length) return Infinity;
+  const latest = dates.sort().at(-1)!;
+  return daysBetween(localDay(latest), today());
+};
+/** Is er al echte salondata ingevoerd? (De voorgeladen prijslijst telt niet mee.) */
+export const hasData = (d: Data) => d.appointments.length + d.sales.length + d.expenses.length + d.clients.length + d.stock.length > 0;
+
+const timeAgo = (iso: string) => {
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 1) return "zojuist";
+  if (min < 60) return `${min} min geleden`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `${h} uur geleden`;
+  return `${Math.round(h / 24)} dagen geleden`;
+};
+
+function OnlineBackup() {
+  const st = useCloudStatus();
+  const [linked, setLinked] = useState(!!getCloud());
+  const [url, setUrl] = useState(getCloud()?.url ?? "");
+  const [token, setToken] = useState("");
+  const [pw, setPw] = useState("");
+  const [pw2, setPw2] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [list, setList] = useState<{ day: string; at: string; size: number }[] | null>(null);
+  const [restore, setRestore] = useState<{ data: Data; label: string } | null>(null);
+  const [unlink, setUnlink] = useState(false);
+
+  useEffect(() => {
+    if (linked) listBackups().then(setList).catch(() => setList(null));
+  }, [linked, st.lastAt]);
+
+  if (!linked) {
+    const mismatch = pw2 !== "" && pw !== pw2;
+    return (
+      <Card title="Online back-up">
+        <div className="flex flex-col gap-4">
+          <p className="text-body-regular text-text-secondary">
+            Eenmalig koppelen. Daarna gaat er automatisch een versleutelde kopie naar de back-upserver, hoogstens eens per 10 minuten na een wijziging.
+            Alleen met jouw wachtwoord kan de back-up worden geopend, ook Zenta kan hem niet lezen.
+            <strong className="text-text-primary"> Wachtwoord kwijt = online back-ups onbruikbaar.</strong> Schrijf het op een veilige plek op.
+          </p>
+          <FormGrid>
+            <Input label="Adres back-upserver" placeholder="https://nailclub-backup.….workers.dev" value={url} onChange={setUrl} hint="Krijg je van Zenta." />
+            <Input label="Back-upcode" type="password" value={token} onChange={setToken} hint="Krijg je van Zenta." />
+            <Input label="Jouw wachtwoord (min. 10 tekens)" type="password" value={pw} onChange={setPw} />
+            <Input label="Herhaal wachtwoord" type="password" value={pw2} onChange={setPw2} isInvalid={mismatch} hint={mismatch ? "Wachtwoorden zijn niet gelijk" : undefined} />
+          </FormGrid>
+          <div>
+            <Button
+              leadingIcon={RiCloudLine}
+              disabled={busy || !url || !token || pw.length < 10 || pw !== pw2}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  const st0 = await connectCloud(url, token, pw);
+                  markCloudConnected();
+                  setLinked(true);
+                  setPw(""); setPw2(""); setToken("");
+                  toast.success("Online back-up gekoppeld", { description: st0.latest ? `Er staat al een back-up van ${nlDate(localDay(st0.latest.at))}.` : "Eerste back-up wordt nu gemaakt." });
+                  if (!st0.latest) await backupNow();
+                } catch (e) {
+                  toast.error("Koppelen mislukt", { description: (e as Error).message });
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? "Bezig…" : "Koppelen"}
+            </Button>
+          </div>
+        </div>
+      </Card>
+    );
+  }
+
+  return (
+    <Card
+      title="Online back-up"
+      action={<Button size="small" variant="ghost" leadingIcon={RiLinkUnlink} onClick={() => setUnlink(true)}>Ontkoppelen</Button>}
+    >
+      <div className="flex flex-col gap-4">
+        <div className="flex items-start gap-3 rounded-2xl bg-background-secondary-default p-4">
+          <RiShieldCheckLine className={st.error ? "size-6 shrink-0 text-foreground-icon-error" : "size-6 shrink-0 text-accent-500"} aria-hidden />
+          <div className="flex flex-col gap-1">
+            <p className="text-body-medium text-text-primary">
+              {st.busy ? "Back-up wordt gemaakt…" : st.lastAt ? `Laatste online back-up: ${timeAgo(st.lastAt)}` : "Nog geen online back-up"}
+              {st.dirty && !st.busy ? " · wijzigingen wachten" : ""}
+            </p>
+            <p className="text-body-regular text-text-secondary">{st.error ? `Laatste poging mislukt: ${st.error}` : "Automatisch, versleuteld. Dagkopieën worden 90 dagen bewaard."}</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            leadingIcon={RiUploadCloud2Line}
+            disabled={st.busy}
+            onClick={() => backupNow().then(() => toast.success("Online back-up gemaakt")).catch((e) => toast.error("Mislukt", { description: (e as Error).message }))}
+          >
+            Nu back-uppen
+          </Button>
+        </div>
+        {list && list.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <p className="brand-caps text-[11px] text-accent-700">Terugzetten</p>
+            <ul className="flex max-h-56 flex-col divide-y divide-separator-border overflow-y-auto rounded-xl border border-border-button-default">
+              {list.map((b) => (
+                <li key={b.day} className="flex items-center justify-between gap-3 px-3 py-2 text-body-regular">
+                  <span className="text-text-primary">{nlDate(localDay(b.at))} <span className="text-text-tertiary">· laatst om {new Date(b.at).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}</span></span>
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    leadingIcon={RiHistoryLine}
+                    onClick={async () => {
+                      try {
+                        const data = await fetchBackup(b.day);
+                        setRestore({ data, label: nlDate(localDay(b.at)) });
+                      } catch (e) {
+                        toast.error("Openen mislukt", { description: (e as Error).message });
+                      }
+                    }}
+                  >
+                    Terugzetten
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+      <AlertDialog
+        isOpen={!!restore}
+        onOpenChange={(o) => !o && setRestore(null)}
+        variant="default"
+        title={`Back-up van ${restore?.label ?? ""} terugzetten?`}
+        description={restore ? `Alle huidige gegevens worden vervangen (${restore.data.appointments.length} afspraken, ${restore.data.sales.length} kassaregels, ${restore.data.clients.length} klanten). Wat je daarna hebt ingevoerd, gaat verloren.` : ""}
+        confirmLabel="Terugzetten"
+        cancelLabel="Annuleren"
+        onConfirm={() => { if (restore) { replaceAll(restore.data); toast.success("Back-up teruggezet"); } setRestore(null); }}
+        onCancel={() => setRestore(null)}
+      />
+      <AlertDialog
+        isOpen={unlink}
+        onOpenChange={(o) => !o && setUnlink(false)}
+        variant="default"
+        title="Online back-up ontkoppelen?"
+        description="Er worden geen online back-ups meer gemaakt vanaf deze laptop. Bestaande back-ups blijven op de server staan."
+        confirmLabel="Ontkoppelen"
+        cancelLabel="Annuleren"
+        onConfirm={() => { forgetCloud(); setLinked(false); setList(null); setUnlink(false); }}
+        onCancel={() => setUnlink(false)}
+      />
+    </Card>
+  );
+}
 
 export function Instellingen() {
   const d = useData();
+  const s = d.settings;
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<Data | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [phrase, setPhrase] = useState("");
-  const age = backupAge(d);
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Back-up & instellingen" description="Alle gegevens staan alleen op deze laptop, in deze browser. Een back-up is je verzekering." />
+      <PageHeader title="Back-up & instellingen" description="Gegevens staan in deze browser. De online back-up en het back-upbestand zijn je verzekering." />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card title="Back-up">
+        <OnlineBackup />
+
+        <Card title="Back-upbestand">
           <div className="flex flex-col gap-4">
-            <div className="flex items-start gap-3 rounded-2xl bg-background-secondary-default p-4">
-              <RiShieldCheckLine className={age <= 7 ? "size-6 shrink-0 text-foreground-icon-primary" : "size-6 shrink-0 text-foreground-icon-error"} aria-hidden />
-              <div className="flex flex-col gap-1">
-                <p className="text-body-medium text-text-primary">
-                  {d.settings.lastBackupAt ? `Laatste back-up: ${nlDate(d.settings.lastBackupAt.slice(0, 10))}${age > 0 ? ` (${age} dagen geleden)` : " (vandaag)"}` : "Nog nooit een back-up gemaakt"}
-                </p>
-                <p className="text-body-regular text-text-secondary">
-                  Maak minstens één keer per week een back-up en zet het bestand op een USB-stick, in Google Drive of mail het naar jezelf.
-                  Wis je de browsergegevens of gaat de laptop kapot, dan zet je met dit bestand alles terug.
-                </p>
-              </div>
-            </div>
+            <p className="text-body-regular text-text-secondary">
+              {s.lastBackupAt ? `Laatste bestand gedownload: ${nlDate(localDay(s.lastBackupAt))}.` : "Nog geen back-upbestand gedownload."} Extra zekerheid naast de online back-up:
+              zet het bestand af en toe op een USB-stick of in Google Drive.
+            </p>
             <div className="flex flex-wrap gap-2">
-              <Button leadingIcon={RiDownloadLine} onClick={() => { downloadBackup(); toast.success("Back-up gedownload", { description: "Zet het bestand nu op een veilige plek." }); }}>
+              <Button variant="secondary" leadingIcon={RiDownloadLine} onClick={() => { downloadBackup(); toast.success("Back-up gedownload", { description: "Zet het bestand op een veilige plek." }); }}>
                 Back-up downloaden
               </Button>
-              <Button variant="secondary" leadingIcon={RiUploadLine} onClick={() => fileRef.current?.click()}>Back-up terugzetten</Button>
+              <Button variant="secondary" leadingIcon={RiUploadLine} onClick={() => fileRef.current?.click()}>Bestand terugzetten</Button>
               <input
                 ref={fileRef}
                 type="file"
@@ -68,17 +219,40 @@ export function Instellingen() {
 
         <Card title="Salon">
           <div className="flex flex-col gap-4">
-            <Input label="Naam van de salon" value={d.settings.salonName} onChange={(v) => updateSettings({ salonName: v })} hint="Staat in de zijbalk en in WhatsApp-herinneringen." />
-            <Input label="Naam eigenaresse" value={d.settings.ownerName} onChange={(v) => updateSettings({ ownerName: v })} />
+            <FormGrid>
+              <Input label="Naam van de salon" value={s.salonName} onChange={(v) => updateSettings({ salonName: v })} />
+              <Input label="Naam eigenaresse" value={s.ownerName} onChange={(v) => updateSettings({ ownerName: v })} hint="Voor de begroeting op het overzicht." />
+              <Input label="WhatsApp salon" value={s.whatsapp} onChange={(v) => updateSettings({ whatsapp: v })} />
+              <Input label="Instagram" value={s.instagram} onChange={(v) => updateSettings({ instagram: v })} />
+            </FormGrid>
+            <Pick
+              label="Taal van berichten aan klanten"
+              value={s.messageLang}
+              onChange={(v) => updateSettings({ messageLang: v })}
+              options={[{ id: "nl", label: "Nederlands" }, { id: "en", label: "Engels (zoals de prijslijst)" }]}
+            />
             <p className="text-body-regular text-text-secondary">
-              In gebruik sinds {nlDate(d.settings.createdAt.slice(0, 10))} · {d.appointments.length} afspraken · {d.sales.length} verkopen · {d.expenses.length} kostenposten
+              In gebruik sinds {s.createdAt ? nlDate(localDay(s.createdAt)) : "—"} · {d.appointments.length} afspraken · {d.sales.length} kassaregels · {d.expenses.length} kostenposten
             </p>
+          </div>
+        </Card>
+
+        <Card title="Salonbeleid">
+          <div className="flex flex-col gap-4">
+            <p className="text-body-regular text-text-secondary">Uit het “Salon Policy”-overzicht. Wordt gebruikt bij afrekenen, annuleren en in WhatsApp-bevestigingen.</p>
+            <FormGrid>
+              <MoneyInput label="Tot 15 min te laat" value={s.lateFeeShort} onChange={(v) => updateSettings({ lateFeeShort: v })} />
+              <NumInput label="Aanbetaling vervalt bij annuleren binnen (uur)" value={s.cancelHours} min={0} max={168} onChange={(v) => updateSettings({ cancelHours: v })} />
+              <MoneyInput label="Ruim te laat: vanaf" value={s.lateFeeLongMin} onChange={(v) => updateSettings({ lateFeeLongMin: v })} />
+              <MoneyInput label="Ruim te laat: tot" value={s.lateFeeLongMax} onChange={(v) => updateSettings({ lateFeeLongMax: v })} />
+            </FormGrid>
+            <p className="text-caption-1-medium text-text-tertiary">Nu: {money(s.lateFeeShort)} tot 15 min, {money(s.lateFeeLongMin)}–{money(s.lateFeeLongMax)} daarna, aanbetaling niet terug binnen {s.cancelHours} uur.</p>
           </div>
         </Card>
 
         <Card title="Alles wissen" className="lg:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-body-regular text-text-secondary">Verwijdert alle gegevens van deze laptop. Alleen doen met een recente back-up op zak.</p>
+            <p className="text-body-regular text-text-secondary">Verwijdert alle gegevens uit deze browser (online back-ups blijven bestaan). Alleen doen met een recente back-up.</p>
             <Button variant="danger" onClick={() => setConfirmReset(true)}>Alles wissen…</Button>
           </div>
         </Card>
@@ -89,7 +263,7 @@ export function Instellingen() {
         onOpenChange={(o) => !o && setPending(null)}
         variant="default"
         title="Back-up terugzetten?"
-        description={pending ? `Alle huidige gegevens worden vervangen door de back-up (${pending.appointments.length} afspraken, ${pending.sales.length} verkopen, ${pending.clients.length} klanten).` : ""}
+        description={pending ? `Alle huidige gegevens worden vervangen door de back-up (${pending.appointments.length} afspraken, ${pending.sales.length} kassaregels, ${pending.clients.length} klanten).` : ""}
         confirmLabel="Terugzetten"
         cancelLabel="Annuleren"
         onConfirm={() => { if (pending) { replaceAll(pending); toast.success("Back-up teruggezet"); } setPending(null); }}

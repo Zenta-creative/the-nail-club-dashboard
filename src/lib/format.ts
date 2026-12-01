@@ -95,3 +95,6 @@ export function daysToBirthday(birthday: string, ref = today()) {
 
 export const daysBetween = (a: string, b: string) =>
   Math.round((fromISO(b).getTime() - fromISO(a).getTime()) / 86400000);
+
+/** Lokale kalenderdatum (Paramaribo) van een ISO-tijdstempel, in plaats van de UTC-datum. */
+export const localDay = (iso: string) => toISO(new Date(iso));

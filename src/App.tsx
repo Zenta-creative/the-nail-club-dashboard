@@ -5,6 +5,7 @@ import {
 } from "@remixicon/react";
 import { DashboardSidebar, type DashboardNavItem } from "@/components/application/dashboard/dashboard-sidebar";
 import { useData } from "./lib/store";
+import { useCloudStatus } from "./lib/autobackup";
 import { today } from "./lib/format";
 import { Overzicht } from "./pages/Overzicht";
 import { Afspraken } from "./pages/Afspraken";
@@ -35,6 +36,7 @@ const route = () => {
 
 export default function App() {
   const d = useData();
+  useCloudStatus(); // badge bijwerken na een online back-up
   const [page, setPage] = useState(route());
 
   useEffect(() => {
@@ -78,7 +80,8 @@ export default function App() {
         secondary={secondary}
         selected={page}
         brandName={d.settings.salonName || "Salon"}
-        brandCaption="Bedrijfsdashboard"
+        brandCaption="Bedrijfsdashboard · v2"
+        showThemeToggle={false}
       />
       <main id="main" className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[1400px] flex-col gap-6 px-2 py-4 lg:px-4">

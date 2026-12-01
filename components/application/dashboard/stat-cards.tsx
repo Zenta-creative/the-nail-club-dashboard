@@ -43,7 +43,7 @@ type IconComponent = ComponentType<{
 export type StatCardsVariant = "plain" | "footer";
 
 /** Tint of the footer variant's gradient icon tile. */
-export type StatTone = "blue" | "orange" | "purple" | "pink" | "sky" | "emerald";
+export type StatTone = "blue" | "orange" | "purple" | "pink" | "sky" | "emerald" | "gold";
 
 export type Stat = {
   icon: IconComponent;
@@ -113,6 +113,7 @@ const TILE_TONES: Record<StatTone, string> = {
   pink: "from-pink-500 to-pink-600",
   sky: "from-sky-400 to-sky-500",
   emerald: "from-emerald-500 to-emerald-600",
+  gold: "from-accent-950 to-accent-950 ring-1 ring-inset ring-accent-800",
 };
 
 const DELTA_STYLES: Record<
@@ -211,7 +212,7 @@ function FooterStatCard({ stat }: { stat: Stat }) {
             TILE_TONES[stat.tone ?? "blue"],
           )}
         >
-          <stat.icon className="size-5 shrink-0 text-white" aria-hidden />
+          <stat.icon className={cx("size-5 shrink-0", stat.tone === "gold" ? "text-accent-500" : "text-white")} aria-hidden />
         </span>
         {stat.hint && <StatHint label={stat.label} hint={stat.hint} />}
       </div>

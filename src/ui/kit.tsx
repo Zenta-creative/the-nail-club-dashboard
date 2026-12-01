@@ -22,7 +22,7 @@ export function Card({ title, action, children, className, bodyClassName }: {
     <section className={cx("flex min-w-0 flex-col rounded-3xl border border-border-button-default bg-background-primary-default", className)}>
       {(title || action) && (
         <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-3">
-          {title && <h2 className="text-title-3-semibold text-text-primary">{title}</h2>}
+          {title && <h2 className="brand-title text-[20px] leading-7">{title}</h2>}
           {action}
         </header>
       )}
@@ -35,7 +35,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="flex flex-col gap-1">
-        <h1 className="text-title-1-medium text-text-primary">{title}</h1>
+        <h1 className="brand-title text-[34px] leading-[1.15]">{title}</h1>
         {description && <p className="text-body-regular text-text-secondary">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -159,7 +159,7 @@ export function Toggle({ label, isSelected, onChange }: { label: string; isSelec
 }
 
 export const STATUS_CHIP: Record<string, { color: ChipColor; label: string }> = {
-  gepland: { color: "blue", label: "Gepland" },
+  gepland: { color: "yellow", label: "Gepland" },
   voltooid: { color: "lime", label: "Voltooid" },
   "no-show": { color: "rose", label: "No-show" },
   geannuleerd: { color: "neutral", label: "Geannuleerd" },

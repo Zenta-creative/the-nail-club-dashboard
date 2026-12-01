@@ -1,0 +1,117 @@
+/*
+ * The Nail Club — huisstijl (v2)
+ *
+ * Afgeleid van de prijslijst en het salonbeleid:
+ *   achtergrond   #000000  (zwart)
+ *   goud          #D9B77E  (titels, accenten)
+ *   licht goud    #E8CC97  (prijzen)
+ *   gedempt goud  #A88B5C  (kleine labels in kapitalen)
+ *   crème         #F1E6D2  (lopende tekst)
+ *   lettertypes   Playfair Display Italic (titels), Cormorant Garamond (merk/labels)
+ *
+ * Alleen tokens worden hier overschreven; componenten blijven ongewijzigd.
+ * Het dashboard draait altijd in donkere modus (class="dark" op <html>).
+ */
+
+@theme {
+  /* Warme neutrale schaal: crème → zwart */
+  --color-neutral-50: #f1e6d2;
+  --color-neutral-100: #e7dcc7;
+  --color-neutral-200: #d3c6ae;
+  --color-neutral-300: #b8ab93;
+  --color-neutral-400: #a1957f;
+  --color-neutral-500: #a69a84;
+  --color-neutral-600: #7d7262;
+  --color-neutral-700: #2e281f;
+  --color-neutral-800: #14120e;
+  --color-neutral-900: #0c0b08;
+  --color-neutral-925: #000000;
+  --color-neutral-950: #000000;
+
+  /* Goud als merkkleur (accent) */
+  --color-accent-50: #fbf6ec;
+  --color-accent-100: #f5ead3;
+  --color-accent-200: #ecd9b2;
+  --color-accent-300: #e8cc97;
+  --color-accent-400: #e0c18a;
+  --color-accent-500: #d9b77e;
+  --color-accent-600: #c29e63;
+  --color-accent-700: #a88b5c;
+  --color-accent-800: #6e5a3a;
+  --color-accent-900: #3b3020;
+  --color-accent-950: #221b12;
+
+  --font-display: "Playfair Display", ui-serif, Georgia, serif;
+  --font-brand: "Cormorant Garamond", ui-serif, Georgia, serif;
+}
+
+.dark {
+  --color-text-secondary: #b3a790;
+  --color-text-tertiary: #857a68;
+  --color-text-placeholder: #6f6556;
+  --color-border-button-default: #2e281f;
+  --color-border-button-hover: #3d3529;
+  --color-separator-border: #221e17;
+  --color-separator-border-strong: #2e281f;
+  --color-background-full: #000000;
+  --color-background-primary-default: #0e0d0a;
+  --color-background-secondary-default: #17140f;
+  --color-background-secondary-hover: #1f1b15;
+  --color-background-tertiary-default: #1f1b15;
+  --color-stat-card-icon-background: #1f1b15;
+  --color-segmented-control-background: #0e0d0a;
+  --color-segmented-control-selected-background: #221d16;
+  --color-button-primary-foreground: #0b0a08;
+
+  /* Grafieken in goudtinten */
+  --color-chart-track: #1f1b15;
+  --color-chart-1: #d9b77e;
+  --color-chart-1-active: #e8cc97;
+  --color-chart-2: #d9b77e;
+  --color-chart-2-active: #e8cc97;
+  --color-chart-3: #a88b5c;
+  --color-chart-3-active: #c29e63;
+  --color-chart-4: #e8cc97;
+  --color-chart-4-active: #f1e6d2;
+  --color-chart-5: #7d6a4a;
+  --color-chart-5-active: #a88b5c;
+  --color-chart-9: #d9b77e;
+  --color-chart-9-active: #e8cc97;
+  --color-chart-neutral: #4a4134;
+}
+
+@theme inline {
+  --color-button-primary-foreground: var(--color-button-primary-foreground);
+}
+
+/* Titels in de stijl van de prijslijst */
+.brand-title {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  color: var(--color-accent-500);
+  letter-spacing: -0.005em;
+}
+
+/* Kapitalen met ruime spatiëring, zoals "ALL PRICES IN SRD" */
+.brand-caps {
+  font-family: var(--font-brand);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.28em;
+}
+
+/* Dunne gouden lijn met ster in het midden, zoals onderaan de prijslijst */
+.brand-rule {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--color-accent-500);
+}
+.brand-rule::before,
+.brand-rule::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: color-mix(in srgb, var(--color-accent-500) 45%, transparent);
+}

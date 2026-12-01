@@ -11,8 +11,12 @@ export interface Service {
   name: string;
   category: string;
   price: number; // SRD
-  duration: number; // minuten
+  duration: number; // minuten, 0 = nog niet ingevuld
   active: boolean;
+  /** Prijs geldt per stuk (bv. per nagel); bij een afspraak kies je het aantal. */
+  perUnit?: boolean;
+  /** Bovengrens bij een prijsrange (bv. 200–275). */
+  priceMax?: number;
 }
 
 export interface Client {
@@ -37,19 +41,27 @@ export interface Appointment {
   time: string; // HH:MM
   clientId: string;
   serviceIds: string[];
+  /** Aantal per behandeling (alleen voor per-stuk-diensten, standaard 1). */
+  serviceQty?: Record<string, number>;
   staffId: string;
   price: number;
   status: ApptStatus;
   channel: Channel;
   notes: string;
   saleId?: string;
+  /** Aanbetaling (salonbeleid): wordt bij afrekenen van het totaal afgetrokken. */
+  deposit?: { amount: number; method: PayMethod; date: string; saleId: string };
+  /** Toeslag voor te laat komen (salonbeleid), vastgelegd bij afrekenen. */
+  lateFee?: number;
+  /** Aanbetaling vervallen bij annulering binnen de termijn of no-show. */
+  depositForfeited?: boolean;
 }
 
 export interface Sale {
   id: string;
   date: string;
   description: string;
-  category: "Behandeling" | "Productverkoop" | "Overig";
+  category: "Behandeling" | "Aanbetaling" | "Productverkoop" | "Overig";
   amount: number;
   method: PayMethod;
   clientId?: string;
@@ -96,7 +108,35 @@ export interface Settings {
   ownerName: string;
   lastBackupAt: string | null;
   createdAt: string;
+  /** Contact zoals op de prijslijst */
+  whatsapp: string;
+  instagram: string;
+  /** Salonbeleid */
+  lateFeeShort: number; // tot 15 min te laat
+  lateFeeLongMin: number; // meer dan 15 min, als het schema het toelaat
+  lateFeeLongMax: number;
+  cancelHours: number; // aanbetaling niet terug bij annuleren binnen dit aantal uur
+  messageLang: "nl" | "en";
+  /** Online back-up (versleuteld) */
+  cloudUrl: string;
+  cloudLastAt: string | null;
 }
+
+export const DEFAULT_SETTINGS: Settings = {
+  salonName: "The Nail Club",
+  ownerName: "",
+  lastBackupAt: null,
+  createdAt: "",
+  whatsapp: "+597 865 9351",
+  instagram: "@thenailclub.su",
+  lateFeeShort: 150,
+  lateFeeLongMin: 200,
+  lateFeeLongMax: 250,
+  cancelHours: 24,
+  messageLang: "nl",
+  cloudUrl: "",
+  cloudLastAt: null,
+};
 
 export interface Data {
   version: 1;
@@ -110,6 +150,55 @@ export interface Data {
   stock: StockItem[];
 }
 
+/* -------------------------------------------------------------- prijslijst */
+
+/** Prijslijst The Nail Club (story "Price List", alle prijzen in SRD). Duur is nog niet bekend: 0. */
+export const PRICE_LIST: Omit<Service, "id">[] = [
+  { name: "Gel Overlay", category: "Handen", price: 400, duration: 0, active: true },
+  { name: "BIAB", category: "Handen", price: 600, duration: 0, active: true },
+  { name: "Gel X", category: "Handen", price: 700, duration: 0, active: true },
+  { name: "Lengte Medium", category: "Lengte (toeslag)", price: 100, duration: 0, active: true },
+  { name: "Lengte Long", category: "Lengte (toeslag)", price: 200, duration: 0, active: true },
+  { name: "Lengte XL", category: "Lengte (toeslag)", price: 300, duration: 0, active: true },
+  { name: "French", category: "Full set designs (toeslag)", price: 100, duration: 0, active: true },
+  { name: "Ombre", category: "Full set designs (toeslag)", price: 150, duration: 0, active: true },
+  { name: "Cat Eye", category: "Full set designs (toeslag)", price: 200, duration: 0, active: true },
+  { name: "Full Set Removal (voeten)", category: "Voeten", price: 150, duration: 0, active: true },
+  { name: "Gel Polish (voeten)", category: "Voeten", price: 350, duration: 0, active: true },
+  { name: "BIAB (voeten)", category: "Voeten", price: 400, duration: 0, active: true },
+  { name: "Removal per nail", category: "Extra's", price: 50, duration: 0, active: true, perUnit: true },
+  { name: "Fix per nail (na 4 dagen)", category: "Extra's", price: 75, duration: 0, active: true, perUnit: true },
+  { name: "Full Set Removal (handen)", category: "Extra's", price: 200, priceMax: 275, duration: 0, active: true },
+];
+
+export const SERVICE_CATEGORIES = ["Handen", "Lengte (toeslag)", "Full set designs (toeslag)", "Voeten", "Extra's", "Overig"];
+
+const priceListServices = (): Service[] => PRICE_LIST.map((s, i) => ({ ...s, id: `pl-${i + 1}` }));
+
+/** Voegt ontbrekende behandelingen uit de prijslijst toe (op naam). Geeft het aantal toegevoegde terug. */
+export function loadPriceList(): number {
+  let added = 0;
+  update((d) => {
+    const have = new Set(d.services.map((s) => s.name.toLowerCase()));
+    const extra = priceListServices().filter((s) => !have.has(s.name.toLowerCase())).map((s) => ({ ...s, id: uid() }));
+    added = extra.length;
+    return { ...d, services: [...d.services, ...extra] };
+  });
+  return added;
+}
+
+/** Regels van een afspraak: behandeling, aantal, bedrag volgens de prijslijst. */
+export function lineItems(d: Data, a: Pick<Appointment, "serviceIds" | "serviceQty">) {
+  return a.serviceIds
+    .map((id) => {
+      const service = d.services.find((s) => s.id === id);
+      if (!service) return null;
+      const qty = service.perUnit ? Math.max(1, a.serviceQty?.[id] ?? 1) : 1;
+      return { service, qty, amount: service.price * qty };
+    })
+    .filter((x): x is { service: Service; qty: number; amount: number } => x !== null);
+}
+
 /* ------------------------------------------------------------------ setup */
 
 const KEY = "nailclub-dashboard-v1";
@@ -121,8 +210,8 @@ function empty(): Data {
   const now = new Date().toISOString();
   return {
     version: 1,
-    settings: { salonName: "The Nail Club", ownerName: "", lastBackupAt: null, createdAt: now },
-    services: [],
+    settings: { ...DEFAULT_SETTINGS, createdAt: now },
+    services: priceListServices(),
     clients: [],
     // De eigenaresse zelf, zodat afspraken direct aan iemand gekoppeld kunnen worden.
     staff: [{ id: "eigenaresse", name: "Eigenaresse", commissionPct: 0, active: true }],
@@ -138,10 +227,15 @@ function load(): Data {
     const raw = localStorage.getItem(KEY);
     if (!raw) return empty();
     const parsed = JSON.parse(raw);
-    return validate(parsed) ? { ...empty(), ...parsed } : empty();
+    return validate(parsed) ? normalize(parsed) : empty();
   } catch {
     return empty();
   }
+}
+
+/** Vult ontbrekende velden aan (oudere back-ups, v1). */
+export function normalize(d: Data): Data {
+  return { ...empty(), ...d, services: d.services, settings: { ...DEFAULT_SETTINGS, ...d.settings } };
 }
 
 export function validate(d: unknown): d is Data {
@@ -176,7 +270,7 @@ export function update(fn: (d: Data) => Data) {
 }
 
 export function replaceAll(d: Data) {
-  update(() => d);
+  update(() => normalize(d));
 }
 
 export function resetAll() {
@@ -184,6 +278,13 @@ export function resetAll() {
 }
 
 export const hasSaveError = () => saveError;
+
+/** Luisteren naar elke wijziging (voor de automatische online back-up). */
+export function subscribe(fn: () => void) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+export const getData = () => state;
 
 export function useData(): Data {
   return useSyncExternalStore(
@@ -225,10 +326,15 @@ export function remove<K extends ListKey>(key: K, id: string) {
       next = {
         ...next,
         appointments: next.appointments.map((a) =>
-          a.saleId === id ? { ...a, saleId: undefined, status: "gepland" } : a,
+          a.saleId === id
+            ? { ...a, saleId: undefined, status: "gepland", lateFee: undefined }
+            : a.deposit?.saleId === id
+              ? { ...a, deposit: undefined, depositForfeited: undefined }
+              : a,
         ),
       };
     }
+    // Afspraak weg: bijbehorende aanbetaling hoort er niet meer bij als losse post; die blijft wel in de kassa.
     return next;
   });
 }
@@ -238,7 +344,7 @@ export function updateSettings(patch: Partial<Settings>) {
 }
 
 /** Rekent een afspraak af: maakt een verkoop en zet de afspraak op voltooid. */
-export function checkout(appt: Appointment, amount: number, method: PayMethod, description: string) {
+export function checkout(appt: Appointment, amount: number, method: PayMethod, description: string, lateFee = 0) {
   const saleId = uid();
   update((d) => ({
     ...d,
@@ -257,7 +363,35 @@ export function checkout(appt: Appointment, amount: number, method: PayMethod, d
       },
     ],
     appointments: d.appointments.map((a) =>
-      a.id === appt.id ? { ...a, status: "voltooid", saleId, price: amount } : a,
+      a.id === appt.id
+        ? { ...a, status: "voltooid", saleId, lateFee: lateFee || undefined, price: amount + (a.deposit?.amount ?? 0) - lateFee }
+        : a,
+    ),
+  }));
+}
+
+/** Legt een ontvangen aanbetaling vast als kassaregel en koppelt die aan de afspraak. */
+export function recordDeposit(appt: Appointment, amount: number, method: PayMethod, date: string, clientName: string) {
+  const saleId = uid();
+  update((d) => ({
+    ...d,
+    sales: [
+      ...d.sales,
+      { id: saleId, date, description: `Aanbetaling ${clientName}`, category: "Aanbetaling", amount, method, clientId: appt.clientId || undefined, staffId: appt.staffId || undefined, appointmentId: appt.id },
+    ],
+    appointments: d.appointments.map((a) => (a.id === appt.id ? { ...a, deposit: { amount, method, date, saleId } } : a)),
+  }));
+}
+
+/** Annuleren of no-show volgens salonbeleid: aanbetaling houden (vervalt) of terugbetalen (kassaregel weg). */
+export function closeAppointment(appt: Appointment, status: "geannuleerd" | "no-show", keepDeposit: boolean) {
+  update((d) => ({
+    ...d,
+    sales: appt.deposit && !keepDeposit ? d.sales.filter((x) => x.id !== appt.deposit!.saleId) : d.sales,
+    appointments: d.appointments.map((a) =>
+      a.id === appt.id
+        ? { ...a, status, deposit: keepDeposit ? a.deposit : undefined, depositForfeited: keepDeposit && !!a.deposit ? true : undefined }
+        : a,
     ),
   }));
 }
@@ -272,7 +406,8 @@ export function adjustStock(id: string, delta: number) {
 /* ------------------------------------------------------------------ backup */
 
 export function downloadBackup() {
-  const stamp = new Date().toISOString().slice(0, 10);
+  const n = new Date();
+  const stamp = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);

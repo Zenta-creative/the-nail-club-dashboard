@@ -1,27 +1,42 @@
 import { useMemo, useState } from "react";
 import {
   RiAddLine, RiArrowLeftSLine, RiArrowRightSLine, RiCalendarLine, RiCheckLine, RiCloseCircleLine,
-  RiDeleteBinLine, RiEdit2Line, RiUserForbidLine, RiWhatsappLine, RiErrorWarningLine,
+  RiDeleteBinLine, RiEdit2Line, RiUserForbidLine, RiWhatsappLine, RiErrorWarningLine, RiHandCoinLine,
 } from "@remixicon/react";
 import { Button, ButtonLink } from "@/components/base/buttons/button";
 import { Textarea } from "@/components/base/textarea/textarea";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
+import { Chip } from "@/components/base/badges/chip";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/base/modal/modal";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 import { Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from "@/components/base/table/table";
 import { toast } from "@/components/base/toast/toast";
 import { cx } from "@/utils/cx";
-import { checkout, remove, uid, upsert, useData, type Appointment, type Channel, type Data, type PayMethod } from "../lib/store";
-import { addDays, money, nlDate, nlDateShort, today, weekStart, fromISO, MONTHS } from "../lib/format";
-import { Card, DateInput, Empty, FormGrid, MoneyInput, PageHeader, Pick, StatusChip, TimeInput } from "../ui/kit";
+import {
+  checkout, closeAppointment, lineItems, recordDeposit, remove, SERVICE_CATEGORIES, uid, upsert, useData,
+  type Appointment, type Channel, type Data, type PayMethod,
+} from "../lib/store";
+import { addDays, fromISO, money, money0, MONTHS, nlDate, nlDateShort, today, weekStart } from "../lib/format";
+import { confirmationText, reminderText } from "../lib/messages";
+import { Card, DateInput, Empty, FormGrid, MoneyInput, NumInput, PageHeader, Pick, StatusChip, TimeInput } from "../ui/kit";
 import { useConfirm, waLink } from "../ui/shared";
 import { ClientModal } from "./Klanten";
+import { priceLabel } from "./Behandelingen";
 
 const CHANNELS: Channel[] = ["WhatsApp", "Instagram DM", "Messenger", "Telefoon", "Walk-in", "Anders"];
 
-export const serviceNames = (d: Data, ids: string[]) =>
-  ids.map((id) => d.services.find((s) => s.id === id)?.name).filter(Boolean).join(", ");
+/** Behandelingen van een afspraak als tekst, met aantallen (bv. "Removal per nail ×3"). */
+export const apptLabel = (d: Data, a: Pick<Appointment, "serviceIds" | "serviceQty">) =>
+  lineItems(d, a).map((l) => (l.qty > 1 ? `${l.service.name} ×${l.qty}` : l.service.name)).join(", ");
+export const serviceNames = (d: Data, ids: string[]) => apptLabel(d, { serviceIds: ids });
 export const clientName = (d: Data, id: string) => d.clients.find((c) => c.id === id)?.name ?? "Onbekende klant";
+
+const startMs = (a: Pick<Appointment, "date" | "time">) => {
+  const [y, m, dd] = a.date.split("-").map(Number);
+  const [h, mi] = (a.time || "00:00").split(":").map(Number);
+  return new Date(y, m - 1, dd, h, mi).getTime();
+};
+export const hoursUntil = (a: Pick<Appointment, "date" | "time">) => (startMs(a) - Date.now()) / 3600000;
 
 /* ------------------------------------------------------------ edit modal */
 
@@ -29,23 +44,31 @@ export function ApptModal({ item, defaultDate, onClose }: { item: Appointment | 
   const d = useData();
   const [a, setA] = useState<Appointment>(
     item ?? {
-      id: uid(), date: defaultDate ?? today(), time: "10:00", clientId: "", serviceIds: [],
+      id: uid(), date: defaultDate ?? today(), time: "10:00", clientId: "", serviceIds: [], serviceQty: {},
       staffId: d.staff.find((s) => s.active)?.id ?? "", price: 0, status: "gepland", channel: "WhatsApp", notes: "",
     },
   );
   const [priceTouched, setPriceTouched] = useState(!!item);
   const [newClient, setNewClient] = useState(false);
   const services = d.services.filter((s) => s.active || a.serviceIds.includes(s.id));
-  const listPrice = a.serviceIds.reduce((t, id) => t + (d.services.find((s) => s.id === id)?.price ?? 0), 0);
-  const duration = a.serviceIds.reduce((t, id) => t + (d.services.find((s) => s.id === id)?.duration ?? 0), 0);
+  const groups = [...SERVICE_CATEGORIES, ...new Set(services.map((s) => s.category).filter((c) => !SERVICE_CATEGORIES.includes(c)))]
+    .map((c) => ({ c, list: services.filter((s) => s.category === c).sort((x, y) => x.price - y.price) }))
+    .filter((g) => g.list.length > 0);
 
-  const toggleService = (id: string, on: boolean) => {
-    const ids = on ? [...a.serviceIds, id] : a.serviceIds.filter((x) => x !== id);
-    const lp = ids.reduce((t, x) => t + (d.services.find((s) => s.id === x)?.price ?? 0), 0);
-    setA({ ...a, serviceIds: ids, price: priceTouched ? a.price : lp });
+  const items = lineItems(d, a);
+  const listPrice = items.reduce((t, l) => t + l.amount, 0);
+  const duration = items.reduce((t, l) => t + l.service.duration * l.qty, 0);
+  const hasRange = items.some((l) => l.service.priceMax);
+
+  const recalc = (next: Appointment) => {
+    const lp = lineItems(d, next).reduce((t, l) => t + l.amount, 0);
+    setA({ ...next, price: priceTouched ? next.price : lp });
   };
+  const toggleService = (id: string, on: boolean) =>
+    recalc({ ...a, serviceIds: on ? [...a.serviceIds, id] : a.serviceIds.filter((x) => x !== id) });
+  const setQty = (id: string, q: number) => recalc({ ...a, serviceQty: { ...a.serviceQty, [id]: Math.max(1, Math.round(q)) } });
 
-  // Dubbele boeking: zelfde medewerker, zelfde dag, overlappende tijd.
+  // Dubbele boeking: zelfde medewerker, zelfde dag, overlappende tijd (alleen als de duur bekend is).
   const clash = useMemo(() => {
     if (!a.time || !duration) return null;
     const toMin = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
@@ -53,7 +76,8 @@ export function ApptModal({ item, defaultDate, onClose }: { item: Appointment | 
     const end = start + duration;
     return d.appointments.find((o) => {
       if (o.id === a.id || o.date !== a.date || o.staffId !== a.staffId || o.status !== "gepland") return false;
-      const od = o.serviceIds.reduce((t, id) => t + (d.services.find((s) => s.id === id)?.duration ?? 0), 0) || 60;
+      const od = lineItems(d, o).reduce((t, l) => t + l.service.duration * l.qty, 0);
+      if (!od) return false;
       const os = toMin(o.time);
       return start < os + od && os < end;
     });
@@ -64,7 +88,7 @@ export function ApptModal({ item, defaultDate, onClose }: { item: Appointment | 
   return (
     <>
       <Modal isOpen size="lg" onOpenChange={(o) => !o && onClose()}>
-        <ModalHeader title={item ? "Afspraak bewerken" : "Nieuwe afspraak"} description="Kies klant en behandelingen; de prijs wordt automatisch opgeteld." />
+        <ModalHeader title={item ? "Afspraak bewerken" : "Nieuwe afspraak"} description="Kies de behandeling, en eventueel lengte, design en extra's. De prijs telt zichzelf op." />
         <ModalBody>
           <div className="flex flex-col gap-4">
             <FormGrid>
@@ -85,33 +109,54 @@ export function ApptModal({ item, defaultDate, onClose }: { item: Appointment | 
               <p className="text-body-medium text-text-primary">Behandelingen</p>
               {services.length === 0 ? (
                 <p className="rounded-xl bg-background-secondary-default p-3 text-body-regular text-text-secondary">
-                  Nog geen behandelingen. Vul eerst de prijslijst in via “Behandelingen”.
+                  Nog geen behandelingen. Laad de prijslijst via “Behandelingen”.
                 </p>
               ) : (
-                <div className="grid max-h-56 grid-cols-1 gap-2 overflow-y-auto rounded-xl border border-border-button-default p-3 sm:grid-cols-2">
-                  {services.map((s) => (
-                    <Checkbox key={s.id} isSelected={a.serviceIds.includes(s.id)} onChange={(on) => toggleService(s.id, on)}>
-                      <span className="flex w-full justify-between gap-2">
-                        <span>{s.name}</span>
-                        <span className="text-text-tertiary tabular-nums">{money(s.price)}</span>
-                      </span>
-                    </Checkbox>
+                <div className="flex max-h-80 flex-col gap-3 overflow-y-auto rounded-xl border border-border-button-default p-3">
+                  {groups.map((g) => (
+                    <div key={g.c} className="flex flex-col gap-1.5">
+                      <p className="brand-caps text-[11px] text-accent-700">{g.c}</p>
+                      <div className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2">
+                        {g.list.map((s) => {
+                          const on = a.serviceIds.includes(s.id);
+                          return (
+                            <div key={s.id} className="flex items-center gap-2">
+                              <Checkbox isSelected={on} onChange={(v) => toggleService(s.id, v)} className="flex-1">
+                                <span className="flex w-full justify-between gap-2">
+                                  <span>{s.name}</span>
+                                  <span className="text-text-tertiary tabular-nums">{priceLabel(s).replace(" per stuk", "/st")}</span>
+                                </span>
+                              </Checkbox>
+                              {on && s.perUnit && (
+                                <div className="w-24 shrink-0">
+                                  <NumInput label="" value={a.serviceQty?.[s.id] ?? 1} min={1} max={20} onChange={(v) => setQty(s.id, v)} />
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}
-              {duration > 0 && <p className="text-caption-1-medium text-text-tertiary">Geschatte duur: {duration} min · prijslijst: {money(listPrice)}</p>}
+              <p className="text-caption-1-medium text-text-tertiary">
+                Prijslijst: {money(listPrice)}
+                {duration > 0 ? ` · duur ca. ${duration} min` : ""}
+                {hasRange ? " · bevat een prijsrange: pas de prijs zo nodig aan" : ""}
+              </p>
             </div>
             <FormGrid>
               <MoneyInput
                 label="Prijs"
                 value={a.price}
-                hint={priceTouched && a.price !== listPrice ? "Handmatig aangepast (korting of toeslag)" : undefined}
+                hint={priceTouched && a.price !== listPrice ? "Handmatig aangepast (korting of range)" : undefined}
                 onChange={(v) => { setPriceTouched(true); setA({ ...a, price: v }); }}
               />
               <Pick label="Medewerker" value={a.staffId} onChange={(v) => setA({ ...a, staffId: v })} options={d.staff.filter((s) => s.active || s.id === a.staffId).map((s) => ({ id: s.id, label: s.name }))} />
               <Pick label="Geboekt via" value={a.channel} onChange={(v) => setA({ ...a, channel: v })} options={CHANNELS.map((c) => ({ id: c, label: c }))} />
             </FormGrid>
-            <Textarea label="Notities" rows={2} value={a.notes} onChange={(v) => setA({ ...a, notes: v })} placeholder="bv. wil nude kleur, ronde vorm" />
+            <Textarea label="Notities" rows={2} value={a.notes} onChange={(v) => setA({ ...a, notes: v })} placeholder="bv. removal nodig, ook teennagels, kleurwens" />
             {clash && (
               <p className="flex items-center gap-2 rounded-xl bg-background-secondary-default p-3 text-body-regular text-text-error-primary">
                 <RiErrorWarningLine className="size-5 shrink-0" aria-hidden />
@@ -139,19 +184,42 @@ export function ApptModal({ item, defaultDate, onClose }: { item: Appointment | 
   );
 }
 
-/* ------------------------------------------------------------ checkout */
+/* ------------------------------------------------------------ afrekenen */
+
+type Late = "optijd" | "kort" | "lang";
 
 export function CheckoutModal({ appt, onClose }: { appt: Appointment; onClose: () => void }) {
   const d = useData();
-  const [amount, setAmount] = useState(appt.price);
+  const s = d.settings;
+  const [late, setLate] = useState<Late>("optijd");
+  const [longFee, setLongFee] = useState(s.lateFeeLongMin);
+  const lateFee = late === "kort" ? s.lateFeeShort : late === "lang" ? longFee : 0;
+  const deposit = appt.deposit?.amount ?? 0;
+  const [base, setBase] = useState(appt.price);
+  const amount = Math.max(0, base + lateFee - deposit);
   const [method, setMethod] = useState<PayMethod>("cash");
-  const desc = serviceNames(d, appt.serviceIds) || "Behandeling";
+  const desc = apptLabel(d, appt) || "Behandeling";
   return (
     <Modal isOpen onOpenChange={(o) => !o && onClose()}>
       <ModalHeader title="Afrekenen" description={`${clientName(d, appt.clientId)} · ${desc}`} />
       <ModalBody>
         <div className="flex flex-col gap-4">
-          <MoneyInput label="Te betalen" value={amount} onChange={setAmount} />
+          <MoneyInput label="Behandeling" value={base} onChange={setBase} />
+          <div className="flex flex-col gap-1.5">
+            <p className="text-body-medium text-text-primary">Op tijd gekomen?</p>
+            <SegmentedControl aria-label="Te laat" selectedKeys={[late]} onSelectionChange={(k) => { const v = [...k][0]; if (v) setLate(v as Late); }}>
+              <SegmentedControlItem id="optijd">Op tijd</SegmentedControlItem>
+              <SegmentedControlItem id="kort">Tot 15 min (+{s.lateFeeShort})</SegmentedControlItem>
+              <SegmentedControlItem id="lang">Ruim te laat</SegmentedControlItem>
+            </SegmentedControl>
+            {late === "lang" && (
+              <MoneyInput
+                label={`Toeslag (beleid: ${money(s.lateFeeLongMin)} – ${money(s.lateFeeLongMax)})`}
+                value={longFee}
+                onChange={(v) => setLongFee(Math.min(Math.max(v, 0), 100000))}
+              />
+            )}
+          </div>
           <div className="flex flex-col gap-1.5">
             <p className="text-body-medium text-text-primary">Betaalmethode</p>
             <SegmentedControl aria-label="Betaalmethode" selectedKeys={[method]} onSelectionChange={(k) => { const v = [...k][0]; if (v) setMethod(v as PayMethod); }}>
@@ -159,6 +227,13 @@ export function CheckoutModal({ appt, onClose }: { appt: Appointment; onClose: (
               <SegmentedControlItem id="bank">Bankoverschrijving</SegmentedControlItem>
             </SegmentedControl>
           </div>
+          <dl className="grid grid-cols-[1fr_auto] gap-y-1 rounded-xl bg-background-secondary-default p-3 text-body-regular">
+            <dt className="text-text-secondary">Behandeling</dt><dd className="tabular-nums text-text-primary">{money(base)}</dd>
+            {lateFee > 0 && (<><dt className="text-text-secondary">Toeslag te laat</dt><dd className="tabular-nums text-text-primary">+ {money(lateFee)}</dd></>)}
+            {deposit > 0 && (<><dt className="text-text-secondary">Aanbetaling al ontvangen</dt><dd className="tabular-nums text-text-primary">− {money(deposit)}</dd></>)}
+            <dt className="mt-1 border-t border-separator-border pt-1 text-body-medium text-text-primary">Nu te betalen</dt>
+            <dd className="mt-1 border-t border-separator-border pt-1 text-body-medium tabular-nums text-accent-300">{money(amount)}</dd>
+          </dl>
         </div>
       </ModalBody>
       <ModalFooter>
@@ -166,7 +241,7 @@ export function CheckoutModal({ appt, onClose }: { appt: Appointment; onClose: (
         <Button
           leadingIcon={RiCheckLine}
           onClick={() => {
-            checkout(appt, amount, method, desc);
+            checkout({ ...appt, price: base }, amount, method, lateFee ? `${desc} + toeslag te laat` : desc, lateFee);
             toast.success("Afgerekend", { description: `${money(amount)} · ${method === "cash" ? "cash" : "bank"}` });
             onClose();
           }}
@@ -178,48 +253,148 @@ export function CheckoutModal({ appt, onClose }: { appt: Appointment; onClose: (
   );
 }
 
+/* ------------------------------------------------------------ aanbetaling */
+
+function DepositModal({ appt, onClose }: { appt: Appointment; onClose: () => void }) {
+  const d = useData();
+  const [amount, setAmount] = useState(0);
+  const [method, setMethod] = useState<PayMethod>("bank");
+  const [date, setDate] = useState(today());
+  return (
+    <Modal isOpen onOpenChange={(o) => !o && onClose()}>
+      <ModalHeader title="Aanbetaling ontvangen" description="Gaat bij afrekenen van het totaal af. Bij annuleren binnen de termijn of no-show vervalt hij." />
+      <ModalBody>
+        <div className="flex flex-col gap-4">
+          <FormGrid>
+            <MoneyInput label="Bedrag" value={amount} onChange={setAmount} />
+            <DateInput label="Ontvangen op" value={date} onChange={setDate} />
+          </FormGrid>
+          <Pick label="Via" value={method} onChange={setMethod} options={[{ id: "bank", label: "Bankoverschrijving (online)" }, { id: "cash", label: "Cash in de salon" }]} />
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button variant="secondary" onClick={onClose}>Annuleren</Button>
+        <Button
+          disabled={amount <= 0}
+          onClick={() => {
+            recordDeposit(appt, amount, method, date, clientName(d, appt.clientId));
+            toast.success("Aanbetaling vastgelegd", { description: `${money(amount)} staat in de kassa` });
+            onClose();
+          }}
+        >
+          Opslaan
+        </Button>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
+/** Annuleren of no-show, met de aanbetalingsregel uit het salonbeleid als standaard. */
+function CloseModal({ appt, status, onClose, onDone }: { appt: Appointment; status: "geannuleerd" | "no-show"; onClose: () => void; onDone: () => void }) {
+  const d = useData();
+  const hrs = hoursUntil(appt);
+  const withinTerm = hrs < d.settings.cancelHours;
+  const policyKeeps = status === "no-show" || withinTerm;
+  const [keep, setKeep] = useState(policyKeeps);
+  const dep = appt.deposit?.amount ?? 0;
+  return (
+    <Modal isOpen onOpenChange={(o) => !o && onClose()}>
+      <ModalHeader
+        title={status === "no-show" ? "Markeren als no-show" : "Afspraak annuleren"}
+        description={`${clientName(d, appt.clientId)} · ${nlDate(appt.date)} om ${appt.time}`}
+      />
+      <ModalBody>
+        {dep > 0 ? (
+          <div className="flex flex-col gap-3">
+            <p className="rounded-xl bg-background-secondary-default p-3 text-body-regular text-text-secondary">
+              {status === "no-show"
+                ? `Volgens het salonbeleid vervalt de aanbetaling van ${money(dep)} bij een no-show.`
+                : withinTerm
+                  ? `Geannuleerd binnen ${d.settings.cancelHours} uur voor de afspraak (${Math.max(0, Math.round(hrs))} uur van tevoren): volgens het beleid wordt de aanbetaling van ${money(dep)} niet terugbetaald.`
+                  : `Geannuleerd ruim op tijd (${Math.round(hrs)} uur van tevoren): de aanbetaling van ${money(dep)} wordt volgens het beleid terugbetaald.`}
+            </p>
+            <SegmentedControl aria-label="Aanbetaling" selectedKeys={[keep ? "houden" : "terug"]} onSelectionChange={(k) => setKeep([...k][0] === "houden")}>
+              <SegmentedControlItem id="houden">Aanbetaling houden</SegmentedControlItem>
+              <SegmentedControlItem id="terug">Terugbetaald</SegmentedControlItem>
+            </SegmentedControl>
+            {keep !== policyKeeps && <p className="text-caption-1-medium text-text-tertiary">Je wijkt af van het beleid. Dat mag, het is jouw keuze.</p>}
+          </div>
+        ) : (
+          <p className="text-body-regular text-text-secondary">Er is geen aanbetaling ontvangen voor deze afspraak.</p>
+        )}
+      </ModalBody>
+      <ModalFooter>
+        <Button variant="secondary" onClick={onClose}>Terug</Button>
+        <Button
+          variant={status === "no-show" ? "primary" : "danger"}
+          onClick={() => {
+            closeAppointment(appt, status, dep > 0 && keep);
+            toast.success(status === "no-show" ? "Gemarkeerd als no-show" : "Afspraak geannuleerd", dep > 0 ? { description: keep ? `Aanbetaling ${money(dep)} blijft in de kassa` : "Aanbetaling uit de kassa gehaald" } : undefined);
+            onDone();
+          }}
+        >
+          {status === "no-show" ? "No-show" : "Annuleren bevestigen"}
+        </Button>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
 /* ------------------------------------------------------------ detail */
 
 export function ApptDetail({ appt, onClose, onEdit, onCheckout }: { appt: Appointment; onClose: () => void; onEdit: () => void; onCheckout: () => void }) {
   const d = useData();
   const { ask, dialog } = useConfirm();
+  const [depOpen, setDepOpen] = useState(false);
+  const [closing, setClosing] = useState<"geannuleerd" | "no-show" | null>(null);
   const client = d.clients.find((c) => c.id === appt.clientId);
   const staff = d.staff.find((s) => s.id === appt.staffId);
-  const wa = client ? waLink(client.phone, `Hoi ${client.name.split(" ")[0]}! Een herinnering aan je afspraak bij ${d.settings.salonName} op ${nlDate(appt.date)} om ${appt.time}. Tot dan! 💅`) : null;
-  const setStatus = (status: Appointment["status"]) => {
-    upsert("appointments", { ...appt, status });
-    toast.success(status === "no-show" ? "Gemarkeerd als no-show" : status === "geannuleerd" ? "Afspraak geannuleerd" : "Status bijgewerkt");
-    onClose();
-  };
+  const waConfirm = client ? waLink(client.phone, confirmationText(d, appt)) : null;
+  const waRemind = client ? waLink(client.phone, reminderText(d, appt)) : null;
   return (
     <Modal isOpen size="lg" onOpenChange={(o) => !o && onClose()}>
       <ModalHeader title={client?.name ?? "Afspraak"} description={`${nlDate(appt.date)} om ${appt.time}`} />
       <ModalBody>
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-body-regular">
           <dt className="text-text-secondary">Status</dt><dd><StatusChip status={appt.status} /></dd>
-          <dt className="text-text-secondary">Behandeling</dt><dd className="text-text-primary">{serviceNames(d, appt.serviceIds) || "—"}</dd>
-          <dt className="text-text-secondary">Prijs</dt><dd className="text-text-primary tabular-nums">{money(appt.price)}</dd>
+          <dt className="text-text-secondary">Behandeling</dt><dd className="text-text-primary">{apptLabel(d, appt) || "—"}</dd>
+          <dt className="text-text-secondary">Prijs</dt><dd className="text-text-primary tabular-nums">{money(appt.price)}{appt.lateFee ? ` + ${money(appt.lateFee)} toeslag te laat` : ""}</dd>
+          <dt className="text-text-secondary">Aanbetaling</dt>
+          <dd className="text-text-primary">
+            {appt.deposit
+              ? `${money(appt.deposit.amount)} ontvangen op ${nlDate(appt.deposit.date)} (${appt.deposit.method === "bank" ? "bank" : "cash"})${appt.depositForfeited ? " · vervallen" : ""}`
+              : "Geen"}
+          </dd>
           <dt className="text-text-secondary">Medewerker</dt><dd className="text-text-primary">{staff?.name ?? "—"}</dd>
           <dt className="text-text-secondary">Geboekt via</dt><dd className="text-text-primary">{appt.channel}</dd>
           {client?.notes && (<><dt className="text-text-secondary">Voorkeuren</dt><dd className="text-text-primary">{client.notes}</dd></>)}
           {appt.notes && (<><dt className="text-text-secondary">Notities</dt><dd className="text-text-primary">{appt.notes}</dd></>)}
         </dl>
+        {appt.status === "gepland" && (waConfirm || waRemind) && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-separator-border pt-4">
+            <span className="text-caption-1-medium text-text-tertiary">WhatsApp naar klant:</span>
+            {waConfirm && <ButtonLink size="small" variant="secondary" leadingIcon={RiWhatsappLine} href={waConfirm} target="_blank" rel="noreferrer">Bevestiging + regels</ButtonLink>}
+            {waRemind && <ButtonLink size="small" variant="secondary" leadingIcon={RiWhatsappLine} href={waRemind} target="_blank" rel="noreferrer">Herinnering</ButtonLink>}
+          </div>
+        )}
       </ModalBody>
       <ModalFooter className="flex-wrap">
-        <Button variant="ghost" iconOnly leadingIcon={RiDeleteBinLine} aria-label="Verwijderen" onClick={() => ask({ title: "Afspraak verwijderen?", description: appt.saleId ? "De bijbehorende kassaverkoop blijft staan; verwijder die apart bij Kassa als dat nodig is." : undefined, onConfirm: () => { remove("appointments", appt.id); onClose(); } })} />
-        {wa && appt.status === "gepland" && <ButtonLink variant="secondary" leadingIcon={RiWhatsappLine} href={wa} target="_blank" rel="noreferrer">Herinnering</ButtonLink>}
+        <Button variant="ghost" iconOnly leadingIcon={RiDeleteBinLine} aria-label="Verwijderen" onClick={() => ask({ title: "Afspraak verwijderen?", description: appt.saleId || appt.deposit ? "Betalingen in de kassa blijven staan; verwijder die apart bij Kassa als dat nodig is." : undefined, onConfirm: () => { remove("appointments", appt.id); onClose(); } })} />
         <Button variant="secondary" leadingIcon={RiEdit2Line} onClick={onEdit}>Bewerken</Button>
         {appt.status === "gepland" && (
           <>
-            <Button variant="secondary" leadingIcon={RiUserForbidLine} onClick={() => setStatus("no-show")}>No-show</Button>
-            <Button variant="secondary" leadingIcon={RiCloseCircleLine} onClick={() => setStatus("geannuleerd")}>Afspraak annuleren</Button>
+            {!appt.deposit && <Button variant="secondary" leadingIcon={RiHandCoinLine} onClick={() => setDepOpen(true)}>Aanbetaling</Button>}
+            <Button variant="secondary" leadingIcon={RiUserForbidLine} onClick={() => setClosing("no-show")}>No-show</Button>
+            <Button variant="secondary" leadingIcon={RiCloseCircleLine} onClick={() => setClosing("geannuleerd")}>Afspraak annuleren</Button>
             <Button leadingIcon={RiCheckLine} onClick={onCheckout}>Afrekenen</Button>
           </>
         )}
         {(appt.status === "no-show" || appt.status === "geannuleerd") && (
-          <Button variant="secondary" onClick={() => setStatus("gepland")}>Terugzetten naar gepland</Button>
+          <Button variant="secondary" onClick={() => { upsert("appointments", { ...appt, status: "gepland", depositForfeited: undefined }); toast.success("Terug naar gepland"); }}>Terugzetten naar gepland</Button>
         )}
       </ModalFooter>
+      {depOpen && <DepositModal appt={appt} onClose={() => setDepOpen(false)} />}
+      {closing && <CloseModal appt={appt} status={closing} onClose={() => setClosing(null)} onDone={() => { setClosing(null); onClose(); }} />}
       {dialog}
     </Modal>
   );
@@ -271,7 +446,8 @@ export function ApptCard({ a, onClick, compact }: { a: Appointment; onClick: () 
         {(!compact || a.status !== "gepland") && <StatusChip status={a.status} />}
       </span>
       <span className="truncate text-body-medium text-text-primary">{clientName(d, a.clientId)}</span>
-      {<span className="truncate text-caption-1-medium text-text-secondary">{serviceNames(d, a.serviceIds) || "—"}</span>}
+      {<span className="truncate text-caption-1-medium text-text-secondary">{apptLabel(d, a) || "—"}</span>}
+      {a.deposit && a.status === "gepland" && <span><Chip variant="caption" color="yellow">Aanbet. {money0(a.deposit.amount)}</Chip></span>}
       {overdue && <span className="text-caption-1-medium text-text-error-primary">Nog niet afgerekend</span>}
     </button>
   );
@@ -335,9 +511,9 @@ export function Afspraken() {
               const list = weekAppts.filter((a) => a.date === day).sort((a, b) => a.time.localeCompare(b.time));
               const isToday = day === t;
               return (
-                <div key={day} className={cx("flex min-h-40 flex-col gap-2 rounded-2xl p-2", isToday ? "bg-accent-50 ring-1 ring-accent-200" : "bg-background-secondary-default")}>
+                <div key={day} className={cx("flex min-h-40 flex-col gap-2 rounded-2xl p-2", isToday ? "bg-accent-950 ring-1 ring-inset ring-accent-800" : "bg-background-secondary-default")}>
                   <div className="flex items-center justify-between px-1">
-                    <span className={cx("text-caption-1-semibold", isToday ? "text-accent-700" : "text-text-secondary")}>{nlDate(day).split(" ").slice(0, 3).join(" ")}</span>
+                    <span className={cx("text-caption-1-semibold", isToday ? "text-accent-400" : "text-text-secondary")}>{nlDate(day).split(" ").slice(0, 3).join(" ")}</span>
                     <Button size="xs" variant="ghost" iconOnly leadingIcon={RiAddLine} aria-label={`Afspraak op ${nlDateShort(day)}`} onClick={() => flow.create(day)} />
                   </div>
                   {list.map((a) => <ApptCard key={a.id} a={a} compact onClick={() => flow.open(a)} />)}
@@ -369,7 +545,7 @@ export function Afspraken() {
                         <TableCell>{nlDate(a.date)}</TableCell>
                         <TableCell className="tabular-nums">{a.time}</TableCell>
                         <TableCell>{clientName(d, a.clientId)}</TableCell>
-                        <TableCell>{serviceNames(d, a.serviceIds) || "—"}</TableCell>
+                        <TableCell>{apptLabel(d, a) || "—"}</TableCell>
                         <TableCell className="tabular-nums">{money(a.price)}</TableCell>
                         <TableCell>{a.channel}</TableCell>
                         <TableCell><StatusChip status={a.status} /></TableCell>

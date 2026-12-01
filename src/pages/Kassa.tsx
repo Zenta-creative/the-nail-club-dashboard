@@ -26,7 +26,7 @@ function SaleModal({ item, onClose }: { item: Sale | null; onClose: () => void }
           <FormGrid>
             <DateInput label="Datum" value={s.date} onChange={(v) => setS({ ...s, date: v })} />
             <MoneyInput label="Bedrag" value={s.amount} onChange={(v) => setS({ ...s, amount: v })} />
-            <Pick label="Soort" value={s.category} onChange={(v) => setS({ ...s, category: v })} options={[{ id: "Behandeling", label: "Behandeling" }, { id: "Productverkoop", label: "Productverkoop" }, { id: "Overig", label: "Overig" }]} />
+            <Pick label="Soort" value={s.category} onChange={(v) => setS({ ...s, category: v })} options={[{ id: "Behandeling", label: "Behandeling" }, { id: "Aanbetaling", label: "Aanbetaling" }, { id: "Productverkoop", label: "Productverkoop" }, { id: "Overig", label: "Overig" }]} />
             <Pick label="Betaalmethode" value={s.method} onChange={(v) => setS({ ...s, method: v })} options={[{ id: "cash", label: "Cash" }, { id: "bank", label: "Bankoverschrijving" }]} />
             <Pick label="Klant (optioneel)" value={s.clientId ?? ""} onChange={(v) => setS({ ...s, clientId: v })} options={d.clients.map((c) => ({ id: c.id, label: c.name }))} placeholder="Geen klant" />
             <Pick label="Medewerker" value={s.staffId ?? ""} onChange={(v) => setS({ ...s, staffId: v })} options={d.staff.map((x) => ({ id: x.id, label: x.name }))} />

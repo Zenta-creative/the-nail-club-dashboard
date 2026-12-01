@@ -8,7 +8,7 @@ import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/base/mo
 import { Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from "@/components/base/table/table";
 import { Chip } from "@/components/base/badges/chip";
 import { toast } from "@/components/base/toast/toast";
-import { remove, uid, upsert, useData, type Client, type Data } from "../lib/store";
+import { lineItems, remove, uid, upsert, useData, type Client, type Data } from "../lib/store";
 import { daysBetween, daysToBirthday, money, nlDate, nlDateShort, today } from "../lib/format";
 import { Card, DateInput, Empty, FormGrid, PageHeader, StatusChip } from "../ui/kit";
 import { useConfirm, waLink } from "../ui/shared";
@@ -46,7 +46,7 @@ export function ClientModal({ item, onClose, onSaved }: { item: Client | null; o
                 {history.map((a) => (
                   <li key={a.id} className="flex items-center justify-between gap-3 px-3 py-2 text-body-regular text-text-primary">
                     <span>{nlDate(a.date)} · {a.time}</span>
-                    <span className="truncate text-text-secondary">{a.serviceIds.map((id) => d.services.find((s) => s.id === id)?.name).filter(Boolean).join(", ") || "—"}</span>
+                    <span className="truncate text-text-secondary">{lineItems(d, a).map((l) => (l.qty > 1 ? `${l.service.name} ×${l.qty}` : l.service.name)).join(", ") || "—"}</span>
                     <span className="flex items-center gap-2 tabular-nums">{money(a.price)} <StatusChip status={a.status} /></span>
                   </li>
                 ))}
