@@ -1,0 +1,120 @@
+import { useState } from "react";
+import { RiAddLine, RiDeleteBinLine, RiEdit2Line, RiPriceTag3Line } from "@remixicon/react";
+import { Button } from "@/components/base/buttons/button";
+import { Input } from "@/components/base/input/input";
+import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/base/modal/modal";
+import { Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from "@/components/base/table/table";
+import { Chip } from "@/components/base/badges/chip";
+import { toast } from "@/components/base/toast/toast";
+import { remove, uid, upsert, useData, type Service } from "../lib/store";
+import { money } from "../lib/format";
+import { Card, Empty, FormGrid, MoneyInput, NumInput, PageHeader, Pick, Toggle } from "../ui/kit";
+import { useConfirm } from "../ui/shared";
+
+export const SERVICE_CATEGORIES = ["Manicure", "Pedicure", "Acryl", "Gel / BIAB", "Nail art", "Reparatie & verwijderen", "Overig"];
+
+const blank = (): Service => ({ id: uid(), name: "", category: "Manicure", price: 0, duration: 60, active: true });
+
+export function ServiceModal({ item, onClose }: { item: Service | null; onClose: () => void }) {
+  const [s, setS] = useState<Service>(item ?? blank());
+  const valid = s.name.trim() !== "";
+  return (
+    <Modal isOpen onOpenChange={(o) => !o && onClose()}>
+      <ModalHeader title={item ? "Behandeling bewerken" : "Nieuwe behandeling"} description="Prijzen in SRD. Pas later gerust aan, oude verkopen veranderen niet mee." />
+      <ModalBody>
+        <div className="flex flex-col gap-4">
+          <Input label="Naam" placeholder="bv. BIAB overlay handen" value={s.name} onChange={(v) => setS({ ...s, name: v })} autoFocus />
+          <FormGrid>
+            <Pick label="Categorie" value={s.category} onChange={(v) => setS({ ...s, category: v })} options={SERVICE_CATEGORIES.map((c) => ({ id: c, label: c }))} />
+            <NumInput label="Duur (minuten)" value={s.duration} step={15} onChange={(v) => setS({ ...s, duration: v })} />
+            <MoneyInput label="Prijs" value={s.price} onChange={(v) => setS({ ...s, price: v })} />
+          </FormGrid>
+          <Toggle label="Actief (zichtbaar bij nieuwe afspraken)" isSelected={s.active} onChange={(v) => setS({ ...s, active: v })} />
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button variant="secondary" onClick={onClose}>Annuleren</Button>
+        <Button
+          disabled={!valid}
+          onClick={() => {
+            upsert("services", { ...s, name: s.name.trim() });
+            toast.success(item ? "Behandeling bijgewerkt" : "Behandeling toegevoegd");
+            onClose();
+          }}
+        >
+          Opslaan
+        </Button>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
+export function Behandelingen() {
+  const d = useData();
+  const [edit, setEdit] = useState<Service | null | "new">(null);
+  const { ask, dialog } = useConfirm();
+  const sorted = [...d.services].sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Behandelingen & prijslijst"
+        description="Zet hier de fysieke prijslijst over. Afspraken en de kassa rekenen met deze prijzen."
+        actions={<Button leadingIcon={RiAddLine} onClick={() => setEdit("new")}>Behandeling toevoegen</Button>}
+      />
+      <Card>
+        {sorted.length === 0 ? (
+          <Empty
+            icon={RiPriceTag3Line}
+            title="Nog geen behandelingen"
+            text="Begin met de prijslijst: elke behandeling met prijs en duur. Dit is stap 1, de rest bouwt hierop."
+            action={<Button leadingIcon={RiAddLine} onClick={() => setEdit("new")}>Eerste behandeling toevoegen</Button>}
+          />
+        ) : (
+          <Table aria-label="Behandelingen">
+            <TableHeader>
+              <TableColumn id="name" isRowHeader>Behandeling</TableColumn>
+              <TableColumn id="cat">Categorie</TableColumn>
+              <TableColumn id="dur">Duur</TableColumn>
+              <TableColumn id="price">Prijs</TableColumn>
+              <TableColumn id="status">Status</TableColumn>
+              <TableColumn id="act"> </TableColumn>
+            </TableHeader>
+            <TableBody>
+              {sorted.map((s) => (
+                <TableRow key={s.id} id={s.id}>
+                  <TableCell>{s.name}</TableCell>
+                  <TableCell>{s.category}</TableCell>
+                  <TableCell>{s.duration} min</TableCell>
+                  <TableCell className="tabular-nums">{money(s.price)}</TableCell>
+                  <TableCell>{s.active ? <Chip variant="caption" color="lime">Actief</Chip> : <Chip variant="caption" color="neutral">Inactief</Chip>}</TableCell>
+                  <TableCell>
+                    <div className="flex justify-end gap-1">
+                      <Button size="small" variant="ghost" iconOnly leadingIcon={RiEdit2Line} aria-label="Bewerken" onClick={() => setEdit(s)} />
+                      <Button
+                        size="small"
+                        variant="ghost"
+                        iconOnly
+                        leadingIcon={RiDeleteBinLine}
+                        aria-label="Verwijderen"
+                        onClick={() =>
+                          ask({
+                            title: `“${s.name}” verwijderen?`,
+                            description: "Bestaande afspraken en verkopen blijven staan. Tip: zet een behandeling liever op inactief.",
+                            onConfirm: () => remove("services", s.id),
+                          })
+                        }
+                      />
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </Card>
+      {edit && <ServiceModal item={edit === "new" ? null : edit} onClose={() => setEdit(null)} />}
+      {dialog}
+    </div>
+  );
+}
