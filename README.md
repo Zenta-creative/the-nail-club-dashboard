@@ -1,6 +1,8 @@
-# The Nail Club — bedrijfsdashboard (v2.1)
+# The Nail Club — bedrijfsdashboard (v2.2)
 
 Dashboard voor The Nail Club (Paramaribo) om de nagelsalon bij te houden: afspraken, kassa, kosten, voorraad, klanten, personeel/commissie en de prijslijst. Alle bedragen in SRD. Gebouwd door Zenta Creative met React, TypeScript, Vite, Tailwind CSS v4 en [BoardUI](https://boardui.com)-componenten.
+
+**v2.2:** inloggen met wachtwoord; alle gegevens versleuteld in de browser; automatisch slot na 15 minuten.
 
 **v2.1:** light mode (wissel in de zijbalk, donker blijft standaard), *Salaris & privé* (salaris eigenaresse, zaak en privé gescheiden, privébudget) en de duur per afspraak in plaats van per behandeling.
 
@@ -16,9 +18,19 @@ Dashboard voor The Nail Club (Paramaribo) om de nagelsalon bij te houden: afspra
 
 `dist/index.html` dubbelklikken werkt niet: browsers blokkeren JavaScript-modules via `file://`. Lokaal bekijken kan met `npm run preview`.
 
+## Inloggen en versleuteling (v2.2)
+
+- Bij het openen vraagt het dashboard om het wachtwoord. **Eén wachtwoord** voor inloggen en de online back-up.
+- De gegevens staan **versleuteld** in de browser (AES-GCM 256; sleutel via PBKDF2-SHA256, 310.000 rondes, uit het wachtwoord). Ook de back-upkoppeling (adres, back-upcode) is versleuteld. De sleutel staat alleen in het geheugen.
+- **Automatisch slot** na 15 minuten zonder gebruik, bij herladen, en via *Vergrendelen* in de zijbalk.
+- **Eerste keer na de update:** een apparaat met een gekoppelde online back-up vraagt het wachtwoord van die back-up. De gegevens worden pas overschreven als de versleutelde versie gecontroleerd te openen is. Weet ze het back-upwachtwoord niet meer: *Back-upwachtwoord vergeten?* ontkoppelt de back-up (gegevens blijven), ze kiest een nieuw wachtwoord en koppelt opnieuw.
+- **Wachtwoord wijzigen:** *Back-up & instellingen → Wachtwoord*. Nieuwe back-ups gebruiken het nieuwe wachtwoord; oudere dagkopieën blijven bij het oude.
+- **Wachtwoord kwijt** = gegevens op het apparaat én online back-ups onleesbaar. Alleen een gedownload back-upbestand (niet versleuteld, dus veilig bewaren) kan dan nog worden teruggezet.
+- Het wachtwoord staat nergens in de code; iedereen kan de code van een openbare site lezen. Wie het adres opent zonder de gegevens van dit apparaat, ziet alleen een leeg dashboard.
+
 ## Gegevens en back-ups
 
-Alle gegevens staan in de `localStorage` van de browser (sleutel `nailclub-dashboard-v1`). Er zijn twee soorten back-up:
+Alle gegevens staan in de `localStorage` van de browser (sleutel `nailclub-dashboard-v1`, sinds v2.2 versleuteld; het datamodel binnenin is ongewijzigd). Er zijn twee soorten back-up:
 
 - **Online back-up (aanbevolen).** Automatisch, hoogstens eens per 10 minuten na een wijziging. Wordt in de browser versleuteld (PBKDF2 → AES-GCM 256) met het wachtwoord van de eigenaresse; de server ziet alleen versleutelde tekst. Dagkopieën blijven 90 dagen bewaard. Wachtwoord kwijt = online back-ups onleesbaar.
 - **Back-upbestand.** Handmatig downloaden en terugzetten via *Back-up & instellingen*.
@@ -64,6 +76,7 @@ src/
     store.ts          # datamodel, prijslijst, opslag, aanbetaling/annulering, CSV-export
     format.ts         # SRD-bedragen, Nederlandse datums, periodes
     messages.ts       # WhatsApp-bevestiging (met salonregels) en herinnering, NL/EN
+    vault.ts          # versleutelde opslag in de browser, inloggen, wachtwoord wijzigen
     cloud.ts          # versleutelde online back-up (Web Crypto)
     autobackup.ts     # planning van automatische uploads
   ui/

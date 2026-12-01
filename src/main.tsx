@@ -9,9 +9,7 @@ import "@/styles/globals.css";
 import { Toaster } from "@/components/base/toast/toast";
 import { TemplateCopyProvider } from "@/components/foundations/template-copy/template-copy";
 import App from "./App";
-import { startAutoBackup } from "./lib/autobackup";
-
-startAutoBackup();
+import { Gate } from "./ui/Gate";
 
 // Vertaling van de vaste Engelse teksten in BoardUI-componenten.
 const NL: Record<string, string> = {
@@ -40,7 +38,9 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <I18nProvider locale="nl-NL">
       <TemplateCopyProvider translate={translate}>
-        <App />
+        <Gate>
+          <App />
+        </Gate>
         <Toaster />
       </TemplateCopyProvider>
     </I18nProvider>

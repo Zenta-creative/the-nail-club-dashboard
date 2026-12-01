@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { RiCloudLine, RiDownloadLine, RiHistoryLine, RiLinkUnlink, RiShieldCheckLine, RiUploadCloud2Line, RiUploadLine } from "@remixicon/react";
+import { RiCloudLine, RiDownloadLine, RiKey2Line, RiHistoryLine, RiLinkUnlink, RiShieldCheckLine, RiUploadCloud2Line, RiUploadLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
 import { AlertDialog } from "@/components/base/modal/modal";
 import { toast } from "@/components/base/toast/toast";
-import { downloadBackup, hasSaveError, replaceAll, resetAll, updateSettings, useData, validate, type Data } from "../lib/store";
+import { changePassword, hasWriteError } from "../lib/vault";
+import { downloadBackup, getData, hasSaveError, replaceAll, resetAll, updateSettings, useData, validate, type Data } from "../lib/store";
 import { daysBetween, localDay, money, nlDate, today } from "../lib/format";
-import { connectCloud, fetchBackup, forgetCloud, getCloud, listBackups } from "../lib/cloud";
+import { connectCloud, fetchBackup, forgetCloud, getCloud, listBackups, OTHER_PASSWORD } from "../lib/cloud";
 import { backupNow, cloudLastAt, markCloudConnected, useCloudStatus } from "../lib/autobackup";
+import { IDLE_MINUTES } from "../ui/Gate";
 import { Card, FormGrid, MoneyInput, NumInput, PageHeader, Pick } from "../ui/kit";
 
 /** Dagen sinds de meest recente back-up, lokaal (download) of online. */
@@ -29,13 +31,57 @@ const timeAgo = (iso: string) => {
   return `${Math.round(h / 24)} dagen geleden`;
 };
 
+function PasswordCard() {
+  const [cur, setCur] = useState("");
+  const [nw, setNw] = useState("");
+  const [nw2, setNw2] = useState("");
+  const [busy, setBusy] = useState(false);
+  const mismatch = nw2 !== "" && nw !== nw2;
+  return (
+    <Card title="Wachtwoord">
+      <div className="flex flex-col gap-4">
+        <p className="text-body-regular text-text-secondary">
+          Hiermee log je in én wordt alles versleuteld, ook de online back-up. Na {IDLE_MINUTES} minuten zonder gebruik gaat het dashboard vanzelf op slot.
+          <strong className="text-text-primary"> Wachtwoord kwijt = gegevens onleesbaar.</strong>
+        </p>
+        <Input label="Huidig wachtwoord" type="password" value={cur} onChange={setCur} />
+        <FormGrid>
+          <Input label="Nieuw wachtwoord (min. 10 tekens)" type="password" value={nw} onChange={setNw} />
+          <Input label="Herhaal nieuw wachtwoord" type="password" value={nw2} onChange={setNw2} validationBehavior="aria" isInvalid={mismatch} hint={mismatch ? "Wachtwoorden zijn niet gelijk" : undefined} />
+        </FormGrid>
+        <div>
+          <Button
+            variant="secondary"
+            leadingIcon={RiKey2Line}
+            disabled={busy || !cur || nw.length < 10 || nw !== nw2}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await changePassword(cur, nw, getData(), getCloud());
+                setCur(""); setNw(""); setNw2("");
+                toast.success("Wachtwoord gewijzigd", { description: "Schrijf het nieuwe wachtwoord op een veilige plek op." });
+                if (getCloud()) await backupNow().catch(() => undefined);
+              } catch (e) {
+                toast.error("Niet gewijzigd", { description: (e as Error).message });
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? "Bezig…" : "Wachtwoord wijzigen"}
+          </Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 function OnlineBackup() {
   const st = useCloudStatus();
   const [linked, setLinked] = useState(!!getCloud());
   const [url, setUrl] = useState(getCloud()?.url ?? "");
   const [token, setToken] = useState("");
   const [pw, setPw] = useState("");
-  const [pw2, setPw2] = useState("");
   const [busy, setBusy] = useState(false);
   const [list, setList] = useState<{ day: string; at: string; size: number }[] | null>(null);
   const [restore, setRestore] = useState<{ data: Data; label: string } | null>(null);
@@ -46,32 +92,39 @@ function OnlineBackup() {
   }, [linked, st.lastAt]);
 
   if (!linked) {
-    const mismatch = pw2 !== "" && pw !== pw2;
     return (
       <Card title="Online back-up">
         <div className="flex flex-col gap-4">
           <p className="text-body-regular text-text-secondary">
             Eenmalig koppelen. Daarna gaat er automatisch een versleutelde kopie naar de back-upserver, hoogstens eens per 10 minuten na een wijziging.
-            Alleen met jouw wachtwoord kan de back-up worden geopend, ook Zenta kan hem niet lezen.
+            De back-up wordt versleuteld met je inlogwachtwoord; ook Zenta kan hem niet lezen.
             <strong className="text-text-primary"> Wachtwoord kwijt = online back-ups onbruikbaar.</strong> Schrijf het op een veilige plek op.
           </p>
           <FormGrid>
             <Input label="Adres back-upserver" placeholder="https://nailclub-backup.….workers.dev" value={url} onChange={setUrl} hint="Krijg je van Zenta." />
             <Input label="Back-upcode" type="password" value={token} onChange={setToken} hint="Krijg je van Zenta." />
-            <Input label="Jouw wachtwoord (min. 10 tekens)" type="password" value={pw} onChange={setPw} />
-            <Input label="Herhaal wachtwoord" type="password" value={pw2} onChange={setPw2} isInvalid={mismatch} hint={mismatch ? "Wachtwoorden zijn niet gelijk" : undefined} />
+            <Input label="Je inlogwachtwoord" type="password" value={pw} onChange={setPw} hint="Hetzelfde wachtwoord als waarmee je inlogt." />
           </FormGrid>
           <div>
             <Button
               leadingIcon={RiCloudLine}
-              disabled={busy || !url || !token || pw.length < 10 || pw !== pw2}
+              disabled={busy || !url || !token || !pw}
               onClick={async () => {
                 setBusy(true);
                 try {
-                  const st0 = await connectCloud(url, token, pw);
+                  let st0;
+                  try {
+                    st0 = await connectCloud(url, token, pw);
+                  } catch (e) {
+                    if ((e as Error).message !== OTHER_PASSWORD) throw e;
+                    const ok = window.confirm(`${OTHER_PASSWORD}\n\nToch koppelen? Er komt een nieuwe back-up met je huidige wachtwoord. Oudere online back-ups blijven op de server, maar zijn alleen met het oude wachtwoord te openen.`);
+                    if (!ok) return;
+                    st0 = { latest: null };
+                    await connectCloud(url, token, pw, true);
+                  }
                   markCloudConnected();
                   setLinked(true);
-                  setPw(""); setPw2(""); setToken("");
+                  setPw(""); setToken("");
                   toast.success("Online back-up gekoppeld", { description: st0.latest ? `Er staat al een back-up van ${nlDate(localDay(st0.latest.at))}.` : "Eerste back-up wordt nu gemaakt." });
                   if (!st0.latest) await backupNow();
                 } catch (e) {
@@ -178,7 +231,7 @@ export function Instellingen() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Back-up & instellingen" description="Gegevens staan in deze browser. De online back-up en het back-upbestand zijn je verzekering." />
+      <PageHeader title="Back-up & instellingen" description="Gegevens staan versleuteld in deze browser. De online back-up en het back-upbestand zijn je verzekering." />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <OnlineBackup />
@@ -213,10 +266,11 @@ export function Instellingen() {
                 }}
               />
             </div>
-            {hasSaveError() && <p className="text-body-medium text-text-error-primary">Let op: de laatste wijziging kon niet worden opgeslagen (opslag vol?). Maak direct een back-up.</p>}
+            {(hasSaveError() || hasWriteError()) && <p className="text-body-medium text-text-error-primary">Let op: de laatste wijziging kon niet worden opgeslagen (opslag vol?). Maak direct een back-up.</p>}
           </div>
         </Card>
 
+        <PasswordCard />
         <Card title="Salon">
           <div className="flex flex-col gap-4">
             <FormGrid>

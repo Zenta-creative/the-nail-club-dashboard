@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import {
   RiArchiveLine, RiCalendarLine, RiCashLine, RiDashboardLine, RiPriceTag3Line, RiReceiptLine,
-  RiSettings4Line, RiTeamLine, RiUserHeartLine, RiWallet3Line,
+  RiLockLine, RiSettings4Line, RiTeamLine, RiUserHeartLine, RiWallet3Line,
 } from "@remixicon/react";
 import { DashboardSidebar, type DashboardNavItem } from "@/components/application/dashboard/dashboard-sidebar";
 import { useData } from "./lib/store";
+import { lockNow } from "./lib/vault";
 import { useCloudStatus } from "./lib/autobackup";
 import { today } from "./lib/format";
 import { Overzicht } from "./pages/Overzicht";
@@ -43,6 +44,10 @@ export default function App() {
 
   useEffect(() => {
     const on = () => {
+      if (window.location.hash === "#/slot") {
+        void lockNow();
+        return;
+      }
       setPage(route());
       document.getElementById("main")?.scrollTo({ top: 0 });
     };
@@ -72,6 +77,7 @@ export default function App() {
   ];
   const secondary: DashboardNavItem[] = [
     { key: "instellingen", label: "Back-up & instellingen", icon: RiSettings4Line, href: "#/instellingen", badge: backupDue ? "!" : undefined },
+    { key: "slot", label: "Vergrendelen", icon: RiLockLine, href: "#/slot" },
   ];
 
   const Page = PAGES[page];
@@ -83,7 +89,7 @@ export default function App() {
         secondary={secondary}
         selected={page}
         brandName={d.settings.salonName || "Salon"}
-        brandCaption="Bedrijfsdashboard · v2.1"
+        brandCaption="Bedrijfsdashboard · v2.2"
       />
       <main id="main" className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[1400px] flex-col gap-6 px-2 py-4 lg:px-4">

@@ -7,10 +7,11 @@
  *
  * Let op: wachtwoord kwijt = online back-ups onleesbaar. Niemand (ook Zenta niet) kan ze herstellen.
  */
-import { normalize, validate, type Data } from "./store";
+import { getData, normalize, validate, type Data } from "./store";
+import { b64, deriveRaw, isSessionPassword, rekey, saveCloud, sessionKey, unb64 } from "./vault";
 
-const LOCAL_KEY = "nailclub-cloud-v1"; // { url, token, salt, key } — key = afgeleide AES-sleutel (base64)
-const ITERATIONS = 310_000;
+// v2.2: de koppeling { url, token, salt, key } staat versleuteld in de kluis (lib/vault.ts) onder
+// "nailclub-cloud-v1"; na het inloggen alleen in het geheugen leesbaar.
 
 export interface CloudConfig {
   url: string;
@@ -27,31 +28,22 @@ interface Envelope {
   ct: string;
 }
 
-const b64 = (buf: ArrayBuffer | Uint8Array<ArrayBuffer>) => {
-  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-};
-const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+/** Foutmelding als de back-up op de server bij een ander wachtwoord hoort (dan kan "toch koppelen"). */
+export const OTHER_PASSWORD = "De back-up op de server hoort bij een ander wachtwoord.";
+
+let memory: CloudConfig | null = null;
+
+/** Alleen voor de kluis: koppeling na inloggen in het geheugen zetten. */
+export function setCloudMemory(cfg: CloudConfig | null) {
+  memory = cfg;
+}
 
 export function getCloud(): CloudConfig | null {
-  try {
-    const raw = localStorage.getItem(LOCAL_KEY);
-    return raw ? (JSON.parse(raw) as CloudConfig) : null;
-  } catch {
-    return null;
-  }
+  return memory;
 }
 
 export function forgetCloud() {
-  localStorage.removeItem(LOCAL_KEY);
-}
-
-async function deriveRaw(password: string, salt: Uint8Array<ArrayBuffer>) {
-  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: ITERATIONS }, base, 256);
-  return new Uint8Array(bits);
+  saveCloud(null);
 }
 
 const aesKey = (raw: Uint8Array<ArrayBuffer>, usage: KeyUsage[]) => crypto.subtle.importKey("raw", raw, "AES-GCM", false, usage);
@@ -88,22 +80,31 @@ async function call(cfg: Pick<CloudConfig, "url" | "token">, path: string, init?
 }
 
 /** Koppelt dit dashboard aan de back-upserver. Controleert de verbinding en slaat de afgeleide sleutel lokaal op. */
-export async function connectCloud(url: string, token: string, password: string): Promise<{ latest: { at: string } | null }> {
+export async function connectCloud(url: string, token: string, password: string, force = false): Promise<{ latest: { at: string } | null }> {
   if (password.length < 10) throw new Error("Kies een wachtwoord van minstens 10 tekens.");
   const status = (await (await call({ url, token }, "/status")).json()) as { latest: { at: string } | null };
   // Bestaat er al een back-up, dan moet het wachtwoord daarbij passen (zelfde salt hergebruiken).
-  let salt: Uint8Array<ArrayBuffer>;
-  if (status.latest) {
+  // Eén wachtwoord voor inloggen en back-up.
+  const session = sessionKey();
+  if (!session || !(await isSessionPassword(password))) throw new Error("Gebruik hetzelfde wachtwoord als waarmee je inlogt.");
+  let salt = session.salt;
+  let raw = session.raw;
+  if (status.latest && !force) {
     const env = (await (await call({ url, token }, "/backup")).json()) as Envelope;
-    salt = unb64(env.salt);
-    const raw = await deriveRaw(password, salt);
-    await decryptEnvelope(env, raw); // gooit een fout bij een verkeerd wachtwoord
-  } else {
-    salt = crypto.getRandomValues(new Uint8Array(16));
+    if (env.salt !== session.salt) {
+      // Back-up van een ander apparaat: met die salt verder, zodat bestaande back-ups leesbaar blijven.
+      raw = await deriveRaw(password, unb64(env.salt));
+      salt = env.salt;
+    }
+    try {
+      await decryptEnvelope(env, raw);
+    } catch {
+      throw new Error(OTHER_PASSWORD);
+    }
   }
-  const raw = await deriveRaw(password, salt);
-  const cfg: CloudConfig = { url: cleanUrl(url), token: cleanToken(token), salt: b64(salt), key: b64(raw) };
-  localStorage.setItem(LOCAL_KEY, JSON.stringify(cfg));
+  const cfg: CloudConfig = { url: cleanUrl(url), token: cleanToken(token), salt, key: b64(raw) };
+  if (salt !== session.salt) rekey(raw, salt, getData(), cfg);
+  saveCloud(cfg);
   return status;
 }
 

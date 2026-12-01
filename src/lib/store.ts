@@ -255,12 +255,12 @@ export function lineItems(d: Data, a: Pick<Appointment, "serviceIds" | "serviceQ
 
 /* ------------------------------------------------------------------ setup */
 
-const KEY = "nailclub-dashboard-v1";
+// Opslagsleutel "nailclub-dashboard-v1": zie lib/vault.ts (DATA_KEY).
 
 export const uid = () =>
   Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
-function empty(): Data {
+export function empty(): Data {
   const now = new Date().toISOString();
   return {
     version: 1,
@@ -276,17 +276,6 @@ function empty(): Data {
     transfers: [],
     personal: [],
   };
-}
-
-function load(): Data {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return empty();
-    const parsed = JSON.parse(raw);
-    return validate(parsed) ? normalize(parsed) : empty();
-  } catch {
-    return empty();
-  }
 }
 
 /** Vult ontbrekende velden aan (oudere back-ups, v1). */
@@ -306,13 +295,30 @@ export function validate(d: unknown): d is Data {
   );
 }
 
-let state: Data = load();
+/*
+ * v2.2: de gegevens staan versleuteld in de browser (zie lib/vault.ts). De store begint leeg en
+ * wordt pas gevuld na het inloggen (hydrate). Opslaan gaat via de kluis (setPersister); zolang er
+ * niet is ingelogd wordt er niets weggeschreven, dus ook nooit een lege toestand over de echte gegevens.
+ */
+let state: Data = empty();
 let saveError = false;
 const listeners = new Set<() => void>();
+let persister: ((d: Data) => void) | null = null;
+
+export function setPersister(fn: (d: Data) => void) {
+  persister = fn;
+}
+
+/** Gegevens na het inloggen in het geheugen zetten (zonder opnieuw op te slaan). */
+export function hydrate(d: Data) {
+  state = d;
+  listeners.forEach((l) => l());
+}
 
 function persist() {
+  if (!persister) return;
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    persister(state);
     saveError = false;
   } catch {
     saveError = true;
