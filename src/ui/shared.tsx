@@ -43,11 +43,15 @@ export function useConfirm() {
   return { ask: setReq, dialog };
 }
 
-/** WhatsApp-link met Surinaams landnummer (597) als er geen landnummer is. */
+/**
+ * WhatsApp-link met Surinaams landnummer (597) als er geen landnummer is.
+ * Rechtstreeks naar api.whatsapp.com: de doorverwijzing van wa.me maakt van
+ * elke emoji een vervangingsteken (�).
+ */
 export function waLink(phone: string, text: string) {
   let digits = phone.replace(/\D/g, "");
   if (!digits) return null;
   if (digits.startsWith("00")) digits = digits.slice(2);
   else if (digits.length <= 7) digits = "597" + digits;
-  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+  return `https://api.whatsapp.com/send?phone=${digits}&text=${encodeURIComponent(text)}`;
 }
