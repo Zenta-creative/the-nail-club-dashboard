@@ -1,6 +1,8 @@
-# The Nail Club — bedrijfsdashboard (v2.2)
+# The Nail Club — bedrijfsdashboard (v2.3)
 
 Dashboard voor The Nail Club (Paramaribo) om de nagelsalon bij te houden: afspraken, kassa, kosten, voorraad, klanten, personeel/commissie en de prijslijst. Alle bedragen in SRD. Gebouwd door Zenta Creative met React, TypeScript, Vite, Tailwind CSS v4 en [BoardUI](https://boardui.com)-componenten.
+
+**v2.3:** *Online aanvragen*: boekingen van de website accepteren, een ander tijdstip voorstellen of weigeren; geaccepteerd komt in de agenda (klant wordt op telefoonnummer herkend of aangemaakt). Herstel-links voor klanten die hun wachtwoord kwijt zijn.
 
 **v2.2:** inloggen met wachtwoord; alle gegevens versleuteld in de browser; automatisch slot na 15 minuten.
 
@@ -17,6 +19,13 @@ Dashboard voor The Nail Club (Paramaribo) om de nagelsalon bij te houden: afspra
 **Dit adres ligt vast (de eigenaresse begint op 1 december 2026). Verander het niet meer: de gegevens horen bij dit adres.** De gegevens staan in de browser, gekoppeld aan het webadres. Verandert het adres later, dan moet alles via een back-up worden overgezet.
 
 `dist/index.html` dubbelklikken werkt niet: browsers blokkeren JavaScript-modules via `file://`. Lokaal bekijken kan met `npm run preview`.
+
+## Website-boekingen (v2.3)
+
+- Koppelen: *Back-up & instellingen → Website-boekingen* met het adres van de website en de salon-code (`OWNER_TOKEN` van de website-Worker). Adres en code staan in de (versleutelde) gegevens.
+- *Online aanvragen* toont: nieuw, klant akkoord met je voorstel (nog in de agenda zetten), wacht op de klant, en door de klant geannuleerd. Bij een botsing met een bestaande afspraak verschijnt een waarschuwing.
+- Accepteren zet de afspraak in de agenda (kanaal *Website*, prijs na korting, korting en notitie in de notities) en opent de WhatsApp-bevestiging.
+- Datamodel (alleen toevoegingen): `appointment.webBookingId`, `settings.webUrl`, `settings.webToken`, kanaal `"Website"`.
 
 ## Inloggen en versleuteling (v2.2)
 

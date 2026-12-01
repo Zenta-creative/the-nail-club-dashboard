@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   RiArchiveLine, RiCalendarLine, RiCashLine, RiDashboardLine, RiPriceTag3Line, RiReceiptLine,
-  RiLockLine, RiSettings4Line, RiTeamLine, RiUserHeartLine, RiWallet3Line,
+  RiGlobalLine, RiLockLine, RiSettings4Line, RiTeamLine, RiUserHeartLine, RiWallet3Line,
 } from "@remixicon/react";
 import { DashboardSidebar, type DashboardNavItem } from "@/components/application/dashboard/dashboard-sidebar";
 import { useData } from "./lib/store";
@@ -17,6 +17,9 @@ import { Klanten } from "./pages/Klanten";
 import { Personeel } from "./pages/Personeel";
 import { Behandelingen } from "./pages/Behandelingen";
 import { Prive } from "./pages/Prive";
+import { Aanvragen, pendingCount } from "./pages/Aanvragen";
+import { fetchWebBookings, isLinked } from "./lib/web";
+import { getData } from "./lib/store";
 import { Instellingen, backupAge, hasData } from "./pages/Instellingen";
 
 const PAGES: Record<string, () => React.ReactElement> = {
@@ -29,6 +32,7 @@ const PAGES: Record<string, () => React.ReactElement> = {
   personeel: Personeel,
   behandelingen: Behandelingen,
   prive: Prive,
+  aanvragen: Aanvragen,
   instellingen: Instellingen,
 };
 
@@ -59,6 +63,21 @@ export default function App() {
     document.title = `${d.settings.salonName || "Salon"} · Dashboard`;
   }, [d.settings.salonName]);
 
+  // Badge met openstaande website-aanvragen, elke 2 minuten bijgewerkt.
+  const [webPending, setWebPending] = useState(0);
+  const linked = isLinked(d);
+  useEffect(() => {
+    if (!linked) return;
+    let live = true;
+    const tick = () => fetchWebBookings(getData()).then((l) => live && setWebPending(pendingCount(l, getData()))).catch(() => undefined);
+    void tick();
+    const id = setInterval(tick, 120_000);
+    return () => {
+      live = false;
+      clearInterval(id);
+    };
+  }, [linked, page]);
+
   const t = today();
   const todayCount = d.appointments.filter((a) => a.date === t && a.status === "gepland").length;
   const lowCount = d.stock.filter(isLow).length;
@@ -67,6 +86,7 @@ export default function App() {
   const nav: DashboardNavItem[] = [
     { key: "overzicht", label: "Overzicht", icon: RiDashboardLine, href: "#/overzicht" },
     { key: "afspraken", label: "Afspraken", icon: RiCalendarLine, href: "#/afspraken", badge: todayCount || undefined },
+    { key: "aanvragen", label: "Online aanvragen", icon: RiGlobalLine, href: "#/aanvragen", badge: webPending || undefined },
     { key: "kassa", label: "Kassa", icon: RiCashLine, href: "#/kassa" },
     { key: "kosten", label: "Kosten", icon: RiReceiptLine, href: "#/kosten" },
     { key: "voorraad", label: "Voorraad", icon: RiArchiveLine, href: "#/voorraad", badge: lowCount || undefined },
@@ -89,7 +109,7 @@ export default function App() {
         secondary={secondary}
         selected={page}
         brandName={d.settings.salonName || "Salon"}
-        brandCaption="Bedrijfsdashboard · v2.2"
+        brandCaption="Bedrijfsdashboard · v2.3"
       />
       <main id="main" className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[1400px] flex-col gap-6 px-2 py-4 lg:px-4">

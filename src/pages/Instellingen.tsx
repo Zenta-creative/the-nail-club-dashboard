@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { RiCloudLine, RiDownloadLine, RiKey2Line, RiHistoryLine, RiLinkUnlink, RiShieldCheckLine, RiUploadCloud2Line, RiUploadLine } from "@remixicon/react";
+import { RiCloudLine, RiDownloadLine, RiGlobalLine, RiKey2Line, RiHistoryLine, RiLinkUnlink, RiShieldCheckLine, RiUploadCloud2Line, RiUploadLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
 import { AlertDialog } from "@/components/base/modal/modal";
 import { toast } from "@/components/base/toast/toast";
 import { changePassword, hasWriteError } from "../lib/vault";
+import { fetchWebBookings } from "../lib/web";
 import { downloadBackup, getData, hasSaveError, replaceAll, resetAll, updateSettings, useData, validate, type Data } from "../lib/store";
 import { daysBetween, localDay, money, nlDate, today } from "../lib/format";
 import { connectCloud, fetchBackup, forgetCloud, getCloud, listBackups, OTHER_PASSWORD } from "../lib/cloud";
@@ -30,6 +31,51 @@ const timeAgo = (iso: string) => {
   if (h < 24) return `${h} uur geleden`;
   return `${Math.round(h / 24)} dagen geleden`;
 };
+
+function WebsiteCard() {
+  const d = useData();
+  const [url, setUrl] = useState(d.settings.webUrl);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const linked = !!d.settings.webUrl && !!d.settings.webToken;
+  return (
+    <Card title="Website-boekingen">
+      <div className="flex flex-col gap-4">
+        <p className="text-body-regular text-text-secondary">
+          Koppel de website, dan verschijnen online aanvragen onder <em>Online aanvragen</em>. {linked ? "Gekoppeld." : "Nog niet gekoppeld."}
+        </p>
+        <FormGrid>
+          <Input label="Adres van de website" value={url} onChange={setUrl} placeholder="https://…" />
+          <Input label="Salon-code" type="password" value={code} onChange={setCode} hint={linked ? "Laat leeg om de huidige code te houden." : "Krijg je van Zenta."} />
+        </FormGrid>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            leadingIcon={RiGlobalLine}
+            disabled={busy || !url.trim() || (!code.trim() && !linked)}
+            onClick={async () => {
+              setBusy(true);
+              const next = { webUrl: url.trim(), webToken: code.trim() || d.settings.webToken };
+              try {
+                await fetchWebBookings({ ...getData(), settings: { ...getData().settings, ...next } });
+                updateSettings(next);
+                setCode("");
+                toast.success("Website gekoppeld");
+              } catch (e) {
+                toast.error("Koppelen mislukt", { description: (e as Error).message });
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {linked ? "Opslaan en testen" : "Website koppelen"}
+          </Button>
+          {linked && <Button variant="ghost" onClick={() => { updateSettings({ webUrl: "", webToken: "" }); setUrl(""); toast.success("Ontkoppeld"); }}>Ontkoppelen</Button>}
+        </div>
+      </div>
+    </Card>
+  );
+}
 
 function PasswordCard() {
   const [cur, setCur] = useState("");
@@ -270,6 +316,7 @@ export function Instellingen() {
           </div>
         </Card>
 
+        <WebsiteCard />
         <PasswordCard />
         <Card title="Salon">
           <div className="flex flex-col gap-4">

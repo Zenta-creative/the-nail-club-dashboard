@@ -23,7 +23,7 @@ import { useConfirm, waLink } from "../ui/shared";
 import { ClientModal } from "./Klanten";
 import { priceLabel } from "./Behandelingen";
 
-const CHANNELS: Channel[] = ["WhatsApp", "Instagram DM", "Messenger", "Telefoon", "Walk-in", "Anders"];
+const CHANNELS: Channel[] = ["WhatsApp", "Instagram DM", "Messenger", "Telefoon", "Walk-in", "Website", "Anders"];
 
 /** Behandelingen van een afspraak als tekst, met aantallen (bv. "Removal per nail ×3"). */
 export const apptLabel = (d: Data, a: Pick<Appointment, "serviceIds" | "serviceQty">) =>

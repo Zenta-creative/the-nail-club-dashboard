@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 
 export type PayMethod = "cash" | "bank";
 export type ApptStatus = "gepland" | "voltooid" | "no-show" | "geannuleerd";
-export type Channel = "WhatsApp" | "Instagram DM" | "Messenger" | "Telefoon" | "Walk-in" | "Anders";
+export type Channel = "WhatsApp" | "Instagram DM" | "Messenger" | "Telefoon" | "Walk-in" | "Website" | "Anders";
 
 export interface Service {
   id: string;
@@ -49,6 +49,8 @@ export interface Appointment {
   channel: Channel;
   notes: string;
   saleId?: string;
+  /** v2.3 — id van de online aanvraag op de website (voorkomt dubbel importeren) */
+  webBookingId?: string;
   /** Aanbetaling (salonbeleid): wordt bij afrekenen van het totaal afgetrokken. */
   deposit?: { amount: number; method: PayMethod; date: string; saleId: string };
   /** Toeslag voor te laat komen (salonbeleid), vastgelegd bij afrekenen. */
@@ -126,6 +128,9 @@ export interface Settings {
   ownerPayPct: number;
   /** Welke medewerker de eigenaresse is (haar eigen klanten) */
   ownerStaffId: string;
+  /** Website-boekingen (v2.3): adres van de website en de salon-code voor de API */
+  webUrl: string;
+  webToken: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -144,6 +149,8 @@ export const DEFAULT_SETTINGS: Settings = {
   cloudLastAt: null,
   ownerPayPct: 40,
   ownerStaffId: "eigenaresse",
+  webUrl: "",
+  webToken: "",
 };
 
 /* ---------------------------------------------- zaak ↔ privé (v2.1, eenmanszaak) */
