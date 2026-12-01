@@ -56,17 +56,30 @@ async function deriveRaw(password: string, salt: Uint8Array<ArrayBuffer>) {
 
 const aesKey = (raw: Uint8Array<ArrayBuffer>, usage: KeyUsage[]) => crypto.subtle.importKey("raw", raw, "AES-GCM", false, usage);
 
-const cleanUrl = (url: string) => url.trim().replace(/\/+$/, "");
+/** Adres opschonen: spaties weg, https:// erbij als het ontbreekt, http → https (behalve lokaal), geen slash aan het eind. */
+const cleanUrl = (url: string) => {
+  let u = url.trim().replace(/\s+/g, "");
+  if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+  if (/^http:\/\//i.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(u)) u = "https://" + u.slice(7);
+  return u.replace(/\/+$/, "");
+};
+/** De back-upcode is base64: spaties en regeleinden uit kopiëren/plakken mogen er niet in. */
+const cleanToken = (token: string) => token.replace(/\s+/g, "");
 
 async function call(cfg: Pick<CloudConfig, "url" | "token">, path: string, init?: RequestInit) {
   let res: Response;
   try {
+    new URL(cleanUrl(cfg.url));
+  } catch {
+    throw new Error("Het adres van de back-upserver klopt niet. Het moet beginnen met https:// en eindigen op .workers.dev.");
+  }
+  try {
     res = await fetch(cleanUrl(cfg.url) + path, {
       ...init,
-      headers: { Authorization: `Bearer ${cfg.token}`, "Content-Type": "application/json", ...(init?.headers ?? {}) },
+      headers: { Authorization: `Bearer ${cleanToken(cfg.token)}`, "Content-Type": "application/json", ...(init?.headers ?? {}) },
     });
   } catch {
-    throw new Error("Geen verbinding met de back-upserver. Controleer internet en het adres.");
+    throw new Error(`Geen verbinding met ${cleanUrl(cfg.url)}. Controleer internet, of het adres precies klopt, en of een adblocker de verbinding tegenhoudt.`);
   }
   if (res.status === 401) throw new Error("Back-upcode klopt niet.");
   if (res.status === 404) throw new Error("Geen back-up gevonden.");
@@ -89,7 +102,7 @@ export async function connectCloud(url: string, token: string, password: string)
     salt = crypto.getRandomValues(new Uint8Array(16));
   }
   const raw = await deriveRaw(password, salt);
-  const cfg: CloudConfig = { url: cleanUrl(url), token, salt: b64(salt), key: b64(raw) };
+  const cfg: CloudConfig = { url: cleanUrl(url), token: cleanToken(token), salt: b64(salt), key: b64(raw) };
   localStorage.setItem(LOCAL_KEY, JSON.stringify(cfg));
   return status;
 }
