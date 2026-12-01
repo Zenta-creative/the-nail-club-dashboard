@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from 
 import { Chip } from "@/components/base/badges/chip";
 import { toast } from "@/components/base/toast/toast";
 import { downloadCsv, EXPENSE_CATEGORIES, remove, uid, update, upsert, useData, type Expense } from "../lib/store";
-import { inRange, money, nlDate, periodRange, today, type Period } from "../lib/format";
+import { inRange, money, nlDate, nlDateShort, periodRange, today, type Period } from "../lib/format";
 import { Card, DateInput, Empty, FormGrid, MethodChip, MoneyInput, PageHeader, Pick, Toggle } from "../ui/kit";
 import { PeriodSwitch, useConfirm } from "../ui/shared";
 
@@ -121,18 +121,18 @@ export function Kosten() {
               <TableHeader>
                 <TableColumn id="date" isRowHeader>Datum</TableColumn>
                 <TableColumn id="desc">Omschrijving</TableColumn>
-                <TableColumn id="cat">Categorie</TableColumn>
-                <TableColumn id="m">Methode</TableColumn>
+                <TableColumn id="cat" className="max-sm:hidden">Categorie</TableColumn>
+                <TableColumn id="m" className="max-sm:hidden">Methode</TableColumn>
                 <TableColumn id="amt">Bedrag</TableColumn>
                 <TableColumn id="act"> </TableColumn>
               </TableHeader>
               <TableBody>
                 {rows.map((e) => (
                   <TableRow key={e.id} id={e.id}>
-                    <TableCell>{nlDate(e.date)}</TableCell>
+                    <TableCell><span className="sm:hidden">{nlDateShort(e.date)}</span><span className="max-sm:hidden">{nlDate(e.date)}</span></TableCell>
                     <TableCell><span className="flex items-center gap-2">{e.description}{e.fixed && <Chip variant="caption" color="soft">vast</Chip>}</span></TableCell>
-                    <TableCell>{e.category}</TableCell>
-                    <TableCell><MethodChip method={e.method} /></TableCell>
+                    <TableCell className="max-sm:hidden">{e.category}</TableCell>
+                    <TableCell className="max-sm:hidden"><MethodChip method={e.method} /></TableCell>
                     <TableCell className="tabular-nums">{money(e.amount)}</TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-1">

@@ -13,10 +13,11 @@ export function PeriodSwitch({ value, onChange }: { value: Period; onChange: (p:
         if (k) onChange(k as Period);
       }}
     >
-      <SegmentedControlItem id="week">Deze week</SegmentedControlItem>
-      <SegmentedControlItem id="maand">Deze maand</SegmentedControlItem>
-      <SegmentedControlItem id="vorigemaand">Vorige maand</SegmentedControlItem>
-      <SegmentedControlItem id="jaar">Dit jaar</SegmentedControlItem>
+      {/* Op telefoons korte labels, zodat alle vier de keuzes passen. */}
+      <SegmentedControlItem id="week"><span className="sm:hidden">Week</span><span className="max-sm:hidden">Deze week</span></SegmentedControlItem>
+      <SegmentedControlItem id="maand"><span className="sm:hidden">Maand</span><span className="max-sm:hidden">Deze maand</span></SegmentedControlItem>
+      <SegmentedControlItem id="vorigemaand"><span className="sm:hidden">Vorige</span><span className="max-sm:hidden">Vorige maand</span></SegmentedControlItem>
+      <SegmentedControlItem id="jaar"><span className="sm:hidden">Jaar</span><span className="max-sm:hidden">Dit jaar</span></SegmentedControlItem>
     </SegmentedControl>
   );
 }

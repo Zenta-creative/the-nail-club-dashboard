@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import {
   RiArchiveLine, RiCalendarLine, RiCashLine, RiDashboardLine, RiPriceTag3Line, RiReceiptLine,
-  RiGlobalLine, RiLockLine, RiSettings4Line, RiTeamLine, RiUserHeartLine, RiWallet3Line,
+  RiGlobalLine, RiLockLine, RiMenuLine, RiSettings4Line, RiTeamLine, RiUserHeartLine, RiWallet3Line,
 } from "@remixicon/react";
 import { DashboardSidebar, type DashboardNavItem } from "@/components/application/dashboard/dashboard-sidebar";
+import { Drawer } from "@/components/base/drawer/drawer";
 import { useData } from "./lib/store";
 import { lockNow } from "./lib/vault";
 import { useCloudStatus } from "./lib/autobackup";
@@ -45,6 +46,7 @@ export default function App() {
   const d = useData();
   useCloudStatus(); // badge bijwerken na een online back-up
   const [page, setPage] = useState(route());
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     const on = () => {
@@ -53,6 +55,7 @@ export default function App() {
         return;
       }
       setPage(route());
+      setMenuOpen(false);
       document.getElementById("main")?.scrollTo({ top: 0 });
     };
     window.addEventListener("hashchange", on);
@@ -101,18 +104,50 @@ export default function App() {
   ];
 
   const Page = PAGES[page];
+  const pageLabel = [...nav, ...secondary].find((n) => n.key === page)?.label ?? "";
+  // Iets dat aandacht vraagt (aanvragen, back-up): stip op de menuknop op mobiel.
+  const attention = webPending > 0 || backupDue;
+  const sidebarProps = {
+    items: nav,
+    secondary,
+    selected: page,
+    brandName: d.settings.salonName || "Salon",
+    brandCaption: "Bedrijfsdashboard · v2.3",
+  };
 
   return (
-    <div className="flex h-screen gap-4 overflow-hidden bg-background-full p-3">
-      <DashboardSidebar
-        items={nav}
-        secondary={secondary}
-        selected={page}
-        brandName={d.settings.salonName || "Salon"}
-        brandCaption="Bedrijfsdashboard · v2.3"
-      />
+    <div className="flex h-dvh flex-col overflow-hidden bg-background-full lg:flex-row lg:gap-4 lg:p-3">
+      {/* Desktop: vaste zijbalk */}
+      <div className="hidden lg:flex">
+        <DashboardSidebar {...sidebarProps} />
+      </div>
+
+      {/* Telefoon en tablet: bovenbalk met menu-lade */}
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-separator-border px-4 py-2.5 lg:hidden">
+        <a href="#/overzicht" className="flex min-w-0 items-center gap-2.5 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+          <span aria-hidden className="flex h-10 w-8 shrink-0 items-center justify-center rounded-full border border-brand-gold-muted font-display text-[13px] font-semibold italic text-brand-gold">NC</span>
+          <span className="flex min-w-0 flex-col">
+            <span className="brand-caps truncate text-[11px] leading-tight text-brand-gold-strong">{d.settings.salonName || "Salon"}</span>
+            <span className="truncate text-body-medium text-text-primary">{pageLabel}</span>
+          </span>
+        </a>
+        <button
+          type="button"
+          aria-label={attention ? "Menu openen (er is iets nieuws)" : "Menu openen"}
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen(true)}
+          className="relative flex size-11 shrink-0 items-center justify-center rounded-xl text-foreground-icon-primary outline-none hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+        >
+          <RiMenuLine className="size-6" aria-hidden />
+          {attention && <span aria-hidden className="absolute end-2 top-2 size-2.5 rounded-full bg-brand-gold ring-2 ring-background-full" />}
+        </button>
+      </header>
+      <Drawer isOpen={menuOpen} onOpenChange={setMenuOpen} placement="start" size="sm" aria-label="Menu" className="p-0">
+        <DashboardSidebar {...sidebarProps} mobile onClose={() => setMenuOpen(false)} className="h-full w-full" />
+      </Drawer>
+
       <main id="main" className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-[1400px] flex-col gap-6 px-2 py-4 lg:px-4">
+        <div className="mx-auto flex max-w-[1400px] flex-col gap-6 px-4 py-4 lg:px-4">
           <Page />
         </div>
       </main>

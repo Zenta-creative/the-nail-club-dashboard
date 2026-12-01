@@ -111,11 +111,11 @@ export function Klanten() {
           <Table aria-label="Klanten">
             <TableHeader>
               <TableColumn id="name" isRowHeader>Naam</TableColumn>
-              <TableColumn id="phone">Telefoon</TableColumn>
-              <TableColumn id="visits">Bezoeken</TableColumn>
-              <TableColumn id="last">Laatste bezoek</TableColumn>
-              <TableColumn id="spent">Totaal besteed</TableColumn>
-              <TableColumn id="bday">Verjaardag</TableColumn>
+              <TableColumn id="phone" className="max-sm:hidden">Telefoon</TableColumn>
+              <TableColumn id="visits" className="max-sm:hidden">Bezoeken</TableColumn>
+              <TableColumn id="last" className="max-sm:hidden">Laatste bezoek</TableColumn>
+              <TableColumn id="spent" className="max-sm:hidden">Totaal besteed</TableColumn>
+              <TableColumn id="bday" className="max-sm:hidden">Verjaardag</TableColumn>
               <TableColumn id="act"> </TableColumn>
             </TableHeader>
             <TableBody>
@@ -126,14 +126,16 @@ export function Klanten() {
                 return (
                   <TableRow key={c.id} id={c.id} onAction={() => setEdit(c)} className="cursor-pointer">
                     <TableCell>
-                      <span className="flex items-center gap-2">
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         {c.name}
                         {noShows > 0 && <Chip variant="caption" color="rose">{noShows}× no-show</Chip>}
                       </span>
+                      {/* Op telefoons staat het nummer onder de naam */}
+                      <span className="block whitespace-nowrap text-body-regular text-text-secondary sm:hidden">{c.phone || "—"}</span>
                     </TableCell>
-                    <TableCell>{c.phone || "—"}</TableCell>
-                    <TableCell className="tabular-nums">{visits}</TableCell>
-                    <TableCell>
+                    <TableCell className="max-sm:hidden whitespace-nowrap">{c.phone || "—"}</TableCell>
+                    <TableCell className="max-sm:hidden tabular-nums">{visits}</TableCell>
+                    <TableCell className="max-sm:hidden">
                       {last ? (
                         <span className="flex items-center gap-2">
                           {nlDateShort(last)}
@@ -141,8 +143,8 @@ export function Klanten() {
                         </span>
                       ) : "—"}
                     </TableCell>
-                    <TableCell className="tabular-nums">{money(spent)}</TableCell>
-                    <TableCell>
+                    <TableCell className="max-sm:hidden tabular-nums">{money(spent)}</TableCell>
+                    <TableCell className="max-sm:hidden">
                       {c.birthday ? (
                         <span className="flex items-center gap-2">
                           {nlDateShort(c.birthday)}

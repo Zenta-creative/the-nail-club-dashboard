@@ -6,7 +6,7 @@ import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/base/mo
 import { Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from "@/components/base/table/table";
 import { toast } from "@/components/base/toast/toast";
 import { downloadCsv, remove, uid, upsert, useData, type Sale } from "../lib/store";
-import { inRange, money, nlDate, periodRange, today, type Period } from "../lib/format";
+import { inRange, money, nlDate, nlDateShort, periodRange, today, type Period } from "../lib/format";
 import { Card, DateInput, Empty, FormGrid, MethodChip, MoneyInput, PageHeader, Pick } from "../ui/kit";
 import { PeriodSwitch, useConfirm } from "../ui/shared";
 import { clientName } from "./Afspraken";
@@ -101,20 +101,20 @@ export function Kassa() {
             <TableHeader>
               <TableColumn id="date" isRowHeader>Datum</TableColumn>
               <TableColumn id="desc">Omschrijving</TableColumn>
-              <TableColumn id="cat">Soort</TableColumn>
-              <TableColumn id="client">Klant</TableColumn>
-              <TableColumn id="m">Methode</TableColumn>
+              <TableColumn id="cat" className="max-sm:hidden">Soort</TableColumn>
+              <TableColumn id="client" className="max-sm:hidden">Klant</TableColumn>
+              <TableColumn id="m" className="max-sm:hidden">Methode</TableColumn>
               <TableColumn id="amt">Bedrag</TableColumn>
               <TableColumn id="act"> </TableColumn>
             </TableHeader>
             <TableBody>
               {rows.map((s) => (
                 <TableRow key={s.id} id={s.id}>
-                  <TableCell>{nlDate(s.date)}</TableCell>
+                  <TableCell><span className="sm:hidden">{nlDateShort(s.date)}</span><span className="max-sm:hidden">{nlDate(s.date)}</span></TableCell>
                   <TableCell>{s.description}</TableCell>
-                  <TableCell>{s.category}</TableCell>
-                  <TableCell>{s.clientId ? clientName(d, s.clientId) : "—"}</TableCell>
-                  <TableCell><MethodChip method={s.method} /></TableCell>
+                  <TableCell className="max-sm:hidden">{s.category}</TableCell>
+                  <TableCell className="max-sm:hidden">{s.clientId ? clientName(d, s.clientId) : "—"}</TableCell>
+                  <TableCell className="max-sm:hidden"><MethodChip method={s.method} /></TableCell>
                   <TableCell className="tabular-nums">{money(s.amount)}</TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-1">

@@ -206,3 +206,12 @@
   flex: 1;
   background: color-mix(in srgb, var(--color-brand-gold) 45%, transparent);
 }
+
+/* Telefoon: compactere tabelcellen, zodat de belangrijkste kolommen passen. */
+@media (max-width: 639px) {
+  /* tr > … : specifieker dan de basisregel in globals.css, die later wordt geladen */
+  .bui-table tr > th,
+  .bui-table tr > td {
+    padding-inline: 0.5rem;
+  }
+}

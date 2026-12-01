@@ -21,12 +21,12 @@ export function Card({ title, action, children, className, bodyClassName }: {
   return (
     <section className={cx("flex min-w-0 flex-col rounded-3xl border border-border-button-default bg-background-primary-default", className)}>
       {(title || action) && (
-        <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-3">
+        <header className="flex items-center justify-between gap-3 px-4 pt-4 pb-3 sm:px-5">
           {title && <h2 className="brand-title text-[20px] leading-7">{title}</h2>}
           {action}
         </header>
       )}
-      <div className={cx("min-w-0 px-5 pb-5", !title && !action && "pt-5", bodyClassName)}>{children}</div>
+      <div className={cx("min-w-0 px-4 pb-4 sm:px-5 sm:pb-5", !title && !action && "pt-4 sm:pt-5", bodyClassName)}>{children}</div>
     </section>
   );
 }

@@ -537,9 +537,9 @@ export function Afspraken() {
                     <TableColumn id="date" isRowHeader>Datum</TableColumn>
                     <TableColumn id="time">Tijd</TableColumn>
                     <TableColumn id="client">Klant</TableColumn>
-                    <TableColumn id="svc">Behandeling</TableColumn>
-                    <TableColumn id="price">Prijs</TableColumn>
-                    <TableColumn id="ch">Via</TableColumn>
+                    <TableColumn id="svc" className="max-sm:hidden">Behandeling</TableColumn>
+                    <TableColumn id="price" className="max-sm:hidden">Prijs</TableColumn>
+                    <TableColumn id="ch" className="max-sm:hidden">Via</TableColumn>
                     <TableColumn id="status">Status</TableColumn>
                   </TableHeader>
                   <TableBody>
@@ -548,9 +548,9 @@ export function Afspraken() {
                         <TableCell>{nlDate(a.date)}</TableCell>
                         <TableCell className="tabular-nums">{a.time}</TableCell>
                         <TableCell>{clientName(d, a.clientId)}</TableCell>
-                        <TableCell>{apptLabel(d, a) || "—"}</TableCell>
-                        <TableCell className="tabular-nums">{money(a.price)}</TableCell>
-                        <TableCell>{a.channel}</TableCell>
+                        <TableCell className="max-sm:hidden">{apptLabel(d, a) || "—"}</TableCell>
+                        <TableCell className="max-sm:hidden tabular-nums">{money(a.price)}</TableCell>
+                        <TableCell className="max-sm:hidden">{a.channel}</TableCell>
                         <TableCell><StatusChip status={a.status} /></TableCell>
                       </TableRow>
                     ))}
