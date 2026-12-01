@@ -96,7 +96,7 @@ function OnlineBackup() {
     >
       <div className="flex flex-col gap-4">
         <div className="flex items-start gap-3 rounded-2xl bg-background-secondary-default p-4">
-          <RiShieldCheckLine className={st.error ? "size-6 shrink-0 text-foreground-icon-error" : "size-6 shrink-0 text-accent-500"} aria-hidden />
+          <RiShieldCheckLine className={st.error ? "size-6 shrink-0 text-foreground-icon-error" : "size-6 shrink-0 text-brand-gold"} aria-hidden />
           <div className="flex flex-col gap-1">
             <p className="text-body-medium text-text-primary">
               {st.busy ? "Back-up wordt gemaakt…" : st.lastAt ? `Laatste online back-up: ${timeAgo(st.lastAt)}` : "Nog geen online back-up"}
@@ -116,7 +116,7 @@ function OnlineBackup() {
         </div>
         {list && list.length > 0 && (
           <div className="flex flex-col gap-2">
-            <p className="brand-caps text-[11px] text-accent-700">Terugzetten</p>
+            <p className="brand-caps text-[11px] text-brand-gold-muted">Terugzetten</p>
             <ul className="flex max-h-56 flex-col divide-y divide-separator-border overflow-y-auto rounded-xl border border-border-button-default">
               {list.map((b) => (
                 <li key={b.day} className="flex items-center justify-between gap-3 px-3 py-2 text-body-regular">

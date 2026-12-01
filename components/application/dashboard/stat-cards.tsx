@@ -113,7 +113,7 @@ const TILE_TONES: Record<StatTone, string> = {
   pink: "from-pink-500 to-pink-600",
   sky: "from-sky-400 to-sky-500",
   emerald: "from-emerald-500 to-emerald-600",
-  gold: "from-accent-950 to-accent-950 ring-1 ring-inset ring-accent-800",
+  gold: "from-brand-gold-surface to-brand-gold-surface ring-1 ring-inset ring-brand-gold-ring",
 };
 
 const DELTA_STYLES: Record<
@@ -212,7 +212,7 @@ function FooterStatCard({ stat }: { stat: Stat }) {
             TILE_TONES[stat.tone ?? "blue"],
           )}
         >
-          <stat.icon className={cx("size-5 shrink-0", stat.tone === "gold" ? "text-accent-500" : "text-white")} aria-hidden />
+          <stat.icon className={cx("size-5 shrink-0", stat.tone === "gold" ? "text-brand-gold" : "text-white")} aria-hidden />
         </span>
         {stat.hint && <StatHint label={stat.label} hint={stat.hint} />}
       </div>

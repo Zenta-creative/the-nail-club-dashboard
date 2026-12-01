@@ -1,11 +1,23 @@
 <!doctype html>
-<html lang="nl" class="dark" style="color-scheme: dark">
+<html lang="nl">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>The Nail Club · Dashboard</title>
     <meta name="theme-color" content="#000000" />
+    <script>
+      // Thema zetten vóór React start (geen witte flits). Zelfde sleutel als ThemeToggle; donker is standaard.
+      (function () {
+        var t = "dark";
+        try { if (localStorage.getItem("boardui:theme") === "light") t = "light"; } catch (e) {}
+        var r = document.documentElement;
+        r.classList.toggle("dark", t === "dark");
+        r.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", t === "dark" ? "#000000" : "#f5efe4");
+      })();
+    </script>
     <style>:root{--font-inter:"Inter Variable"}</style>
   </head>
   <body>

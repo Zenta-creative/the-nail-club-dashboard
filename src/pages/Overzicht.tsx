@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import {
   RiAddLine, RiArchiveLine, RiCakeLine, RiCheckboxCircleLine, RiCoinsLine, RiErrorWarningLine,
   RiLineChartLine, RiScissorsCutLine, RiShieldCheckLine, RiUserForbidLine, RiUserHeartLine, RiWhatsappLine,
-  RiPriceTag3Line, RiReceiptLine, RiArrowRightLine,
+  RiReceiptLine, RiArrowRightLine,
 } from "@remixicon/react";
 import { StatCards, type Stat } from "@/components/application/dashboard/stat-cards";
 import { RevenueChartCard } from "@/components/application/dashboard/revenue-chart-card";
@@ -63,7 +63,7 @@ function AlertRow({ icon: Icon, tone, title, text, action }: { icon: typeof RiAd
   return (
     <li className="flex items-start gap-3 py-3">
       <span className={cx("flex size-9 shrink-0 items-center justify-center rounded-full",
-        tone === "error" ? "bg-background-secondary-default text-foreground-icon-error" : tone === "warn" ? "bg-accent-950 text-accent-400" : "bg-background-secondary-default text-foreground-icon-secondary")}>
+        tone === "error" ? "bg-background-secondary-default text-foreground-icon-error" : tone === "warn" ? "bg-brand-gold-surface text-brand-gold" : "bg-background-secondary-default text-foreground-icon-secondary")}>
         <Icon className="size-5" aria-hidden />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -151,7 +151,6 @@ export function Overzicht() {
   const age = backupAge(d);
 
   const setup = [
-    { done: d.services.length > 0 && d.services.filter((x) => x.active).every((x) => x.duration > 0), label: "Duur per behandeling invullen", href: "#/behandelingen", icon: RiPriceTag3Line },
     { done: d.expenses.some((e) => e.fixed), label: "Vaste lasten boeken (huur, elektra…)", href: "#/kosten", icon: RiReceiptLine },
     { done: d.stock.length > 0, label: "Voorraad invoeren", href: "#/voorraad", icon: RiArchiveLine },
     { done: d.appointments.length > 0, label: "Eerste afspraak inplannen", href: "#/afspraken", icon: RiAddLine },
@@ -192,7 +191,7 @@ export function Overzicht() {
             {setup.map((s) => (
               <li key={s.label}>
                 <a href={s.href} className={cx("flex h-full items-center gap-2 rounded-xl border p-3 text-body-medium outline-none transition-colors duration-150 hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring", s.done ? "border-separator-border text-text-tertiary line-through" : "border-border-button-default text-text-primary")}>
-                  {s.done ? <RiCheckboxCircleLine className="size-5 shrink-0 text-foreground-icon-tertiary" aria-hidden /> : <s.icon className="size-5 shrink-0 text-accent-500" aria-hidden />}
+                  {s.done ? <RiCheckboxCircleLine className="size-5 shrink-0 text-foreground-icon-tertiary" aria-hidden /> : <s.icon className="size-5 shrink-0 text-brand-gold" aria-hidden />}
                   <span className="flex-1">{s.label}</span>
                   {!s.done && <RiArrowRightLine className="size-4 text-foreground-icon-tertiary" aria-hidden />}
                 </a>

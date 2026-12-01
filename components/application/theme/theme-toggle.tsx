@@ -86,18 +86,27 @@ function installThemeTransitionStyle(
   return style;
 }
 
+/** The Nail Club: donker is de standaard; alleen een bewaarde keuze "light" wijkt af. */
+export const DEFAULT_THEME: ThemeMode = "dark";
+
 function storedTheme(): ThemeMode {
-  if (typeof window === "undefined") return "light";
+  if (typeof window === "undefined") return DEFAULT_THEME;
   try {
-    return window.localStorage.getItem(THEME_STORAGE_KEY) === "dark" ? "dark" : "light";
+    const value = window.localStorage.getItem(THEME_STORAGE_KEY);
+    return value === "light" || value === "dark" ? value : DEFAULT_THEME;
   } catch {
-    return "light";
+    return DEFAULT_THEME;
   }
 }
 
 export function applyTheme(theme: ThemeMode, { persist = true }: { persist?: boolean } = {}) {
   if (typeof document === "undefined") return;
-  document.documentElement.classList.toggle("dark", theme === "dark");
+  const root = document.documentElement;
+  root.classList.toggle("dark", theme === "dark");
+  root.style.colorScheme = theme;
+  // Browserbalk (mobiel) volgt de paginakleur uit de tokens.
+  const background = getComputedStyle(root).getPropertyValue("--color-background-full").trim();
+  if (background) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", background);
   if (persist) {
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
@@ -191,7 +200,7 @@ function subscribe(onStoreChange: () => void) {
   const onThemeChange = () => onStoreChange();
   const onStorage = (event: StorageEvent) => {
     if (event.key !== THEME_STORAGE_KEY) return;
-    applyTheme(event.newValue === "dark" ? "dark" : "light", { persist: false });
+    applyTheme(event.newValue === "light" ? "light" : "dark", { persist: false });
   };
   window.addEventListener(THEME_CHANGE_EVENT, onThemeChange);
   window.addEventListener("storage", onStorage);
@@ -202,7 +211,7 @@ function subscribe(onStoreChange: () => void) {
 }
 
 export function useThemeMode(): ThemeMode {
-  return useSyncExternalStore(subscribe, currentTheme, () => "light");
+  return useSyncExternalStore(subscribe, currentTheme, () => DEFAULT_THEME);
 }
 
 export interface ThemeToggleProps {

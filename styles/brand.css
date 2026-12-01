@@ -10,7 +10,17 @@
  *   lettertypes   Playfair Display Italic (titels), Cormorant Garamond (merk/labels)
  *
  * Alleen tokens worden hier overschreven; componenten blijven ongewijzigd.
- * Het dashboard draait altijd in donkere modus (class="dark" op <html>).
+ * Donker is de standaard; de wissel in de zijbalk zet light mode aan
+ * (class "dark" op <html>, gezet door het inline script in index.html).
+ *
+ * Light mode (v2.1) — dezelfde huisstijl op crème:
+ *   pagina        #f5efe4  (gebroken crème)     kaarten  #ffffff
+ *   tekst         #17140f  (bijna zwart)        secundair #5e5446
+ *   gouden tekst  accent-800 #6e5a3a  (goud #D9B77E haalt op wit maar 1,9:1)
+ *   Contrasten (WCAG 2.x) op wit / pagina: tekst 18,4 / 16,1 · secundair 7,4 / 6,5 ·
+ *   tertiair 5,7 / 5,0 · gouden tekst 6,6 / 5,8 · knoptekst op goud 9,6 (onderkant verloop 7,3).
+ * Lichte regels staan onder :root:not(.dark) zodat ze nooit in donker lekken
+ * (:root en .dark hebben dezelfde specificiteit).
  */
 
 @theme {
@@ -63,6 +73,13 @@
   --color-segmented-control-selected-background: #221d16;
   --color-button-primary-foreground: #0b0a08;
 
+  /* Merkgoud als tekst/icoon/vlak (zie :root:not(.dark) voor light) */
+  --color-brand-gold: var(--color-accent-500);
+  --color-brand-gold-strong: var(--color-accent-300);
+  --color-brand-gold-muted: var(--color-accent-700);
+  --color-brand-gold-surface: var(--color-accent-950);
+  --color-brand-gold-ring: var(--color-accent-800);
+
   /* Grafieken in goudtinten */
   --color-chart-track: #1f1b15;
   --color-chart-1: #d9b77e;
@@ -80,8 +97,82 @@
   --color-chart-neutral: #4a4134;
 }
 
+
+/* ---------- Light mode: zelfde huisstijl op crème ---------- */
+:root:not(.dark) {
+  /* Tekst en iconen: bijna zwart en warm grijsbruin, allemaal ≥ 4,5:1 */
+  --color-text-primary: #17140f;
+  --color-text-secondary: #5e5446;
+  --color-text-tertiary: #6f6556;
+  --color-text-placeholder: #6f6556;
+  --color-foreground-icon-primary: #17140f;
+  --color-foreground-icon-hover: #000000;
+  --color-foreground-icon-secondary: #7d7262;
+  --color-kbd-foreground: #5e5446;
+  --color-team-menu-count-foreground: #5e5446;
+
+  /* Vlakken: crème pagina, witte kaarten, licht crème panelen */
+  --color-background-full: #f5efe4;
+  --color-background-primary-default: #ffffff;
+  --color-background-primary-hover: #f8f3ea;
+  --color-background-primary-active: #efe6d6;
+  --color-background-secondary-default: #f8f3ea;
+  --color-background-secondary-hover: #efe6d6;
+  --color-background-tertiary-default: #efe6d6;
+  --color-background-tertiary-hover: #e7dcc7;
+  --color-dropdown-item-hover-background: #f8f3ea;
+  --color-badge-neutral-background: #efe6d6;
+  --color-stat-card-icon-background: #ffffff;
+  --color-segmented-control-background: #efe6d6;
+  --color-segmented-control-selected-background: #ffffff;
+  --color-theme-toggle-sidebar-background: #efe6d6;
+  --color-theme-toggle-sidebar-selected-background: #ffffff;
+
+  /* Randen en scheidingslijnen: warm en rustig */
+  --color-border-button-default: #e3d8c4;
+  --color-border-button-hover: #d3c6ae;
+  --color-border-table: #ece3d3;
+  --color-separator-border: #ece3d3;
+  --color-separator-border-strong: #e3d8c4;
+  --color-border-focus-ring: var(--color-accent-700);
+
+  /* Knoppen op goud: bijna zwarte tekst (9,6:1 op #D9B77E) */
+  --color-button-primary-foreground: #17140f;
+  --color-button-ghost-foreground: var(--color-accent-800);
+  --color-badge-new-text: var(--color-accent-800);
+
+  /* Merkgoud: donkerder goud voor tekst en iconen, licht goud als vlak */
+  --color-brand-gold: var(--color-accent-800);
+  --color-brand-gold-strong: var(--color-accent-800);
+  --color-brand-gold-muted: var(--color-accent-800);
+  --color-brand-gold-surface: var(--color-accent-100);
+  --color-brand-gold-ring: var(--color-accent-300);
+
+  /* Grafieken in goudtinten, donker genoeg voor wit (≥ 3:1 voor de hoofdreeks) */
+  --color-chart-track: #efe6d6;
+  --color-chart-cursor: #e3d8c4;
+  --color-chart-neutral: #d3c6ae;
+  --color-chart-1: var(--color-accent-700);
+  --color-chart-1-active: var(--color-accent-800);
+  --color-chart-2: var(--color-accent-700);
+  --color-chart-2-active: var(--color-accent-800);
+  --color-chart-3: var(--color-accent-500);
+  --color-chart-3-active: var(--color-accent-600);
+  --color-chart-4: var(--color-accent-600);
+  --color-chart-4-active: var(--color-accent-700);
+  --color-chart-5: var(--color-accent-800);
+  --color-chart-5-active: var(--color-accent-900);
+  --color-chart-9: var(--color-accent-700);
+  --color-chart-9-active: var(--color-accent-800);
+}
+
 @theme inline {
   --color-button-primary-foreground: var(--color-button-primary-foreground);
+  --color-brand-gold: var(--color-brand-gold);
+  --color-brand-gold-strong: var(--color-brand-gold-strong);
+  --color-brand-gold-muted: var(--color-brand-gold-muted);
+  --color-brand-gold-surface: var(--color-brand-gold-surface);
+  --color-brand-gold-ring: var(--color-brand-gold-ring);
 }
 
 /* Titels in de stijl van de prijslijst */
@@ -89,7 +180,7 @@
   font-family: var(--font-display);
   font-style: italic;
   font-weight: 600;
-  color: var(--color-accent-500);
+  color: var(--color-brand-gold);
   letter-spacing: -0.005em;
 }
 
@@ -106,12 +197,12 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  color: var(--color-accent-500);
+  color: var(--color-brand-gold);
 }
 .brand-rule::before,
 .brand-rule::after {
   content: "";
   height: 1px;
   flex: 1;
-  background: color-mix(in srgb, var(--color-accent-500) 45%, transparent);
+  background: color-mix(in srgb, var(--color-brand-gold) 45%, transparent);
 }

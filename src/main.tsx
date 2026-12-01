@@ -27,6 +27,11 @@ const NL: Record<string, string> = {
   Light: "Licht",
   Dark: "Donker",
   System: "Systeem",
+  Theme: "Thema",
+  "Use light mode": "Lichte modus gebruiken",
+  "Use dark mode": "Donkere modus gebruiken",
+  "Light mode": "Lichte modus",
+  "Dark mode": "Donkere modus",
   "No results": "Geen resultaten",
 };
 const translate = (s: string) => NL[s] ?? s;

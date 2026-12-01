@@ -1,16 +1,18 @@
-# The Nail Club — bedrijfsdashboard (v2)
+# The Nail Club — bedrijfsdashboard (v2.1)
 
 Dashboard voor The Nail Club (Paramaribo) om de nagelsalon bij te houden: afspraken, kassa, kosten, voorraad, klanten, personeel/commissie en de prijslijst. Alle bedragen in SRD. Gebouwd door Zenta Creative met React, TypeScript, Vite, Tailwind CSS v4 en [BoardUI](https://boardui.com)-componenten.
 
+**v2.1:** light mode (wissel in de zijbalk, donker blijft standaard), *Salaris & privé* (salaris eigenaresse, zaak en privé gescheiden, privébudget) en de duur per afspraak in plaats van per behandeling.
+
 **v2:** huisstijl van The Nail Club (zwart/goud, Playfair Display + Cormorant Garamond), de prijslijst voorgeladen (met toeslagen, per-nagelprijzen en prijsranges), het salonbeleid in de app (aanbetaling, toeslag te laat, annuleringstermijn, WhatsApp-bevestiging met de regels) en een versleutelde online back-up.
 
-## Online zetten (Render)
+## Online
 
-`render.yaml` is een Render Blueprint voor een gratis statische site.
+- **Dashboard:** https://the-nail-club-dashboard.onrender.com (Render, statische site via `render.yaml`, gratis; elke push naar `main` wordt automatisch gepubliceerd).
+- **Back-upserver:** https://nailclub-backup.indersonlatrell7.workers.dev (Cloudflare Worker + KV).
+- De back-upcode staat níét in deze repo. Zie *Back-upserver installeren* hieronder voor waar hij bewaard wordt.
 
-1. Render → **New → Blueprint** → kies deze repo. Render bouwt met `npm ci && npm run build` en publiceert `dist/`.
-2. Noteer het adres (bv. `https://the-nail-club-dashboard.onrender.com`) of koppel een eigen domein.
-3. **Leg het adres vast vóór de eerste echte invoer.** De gegevens staan in de browser, gekoppeld aan het webadres. Verandert het adres later, dan moet alles via een back-up worden overgezet.
+**Dit adres ligt vast (de eigenaresse begint op 1 december 2026). Verander het niet meer: de gegevens horen bij dit adres.** De gegevens staan in de browser, gekoppeld aan het webadres. Verandert het adres later, dan moet alles via een back-up worden overgezet.
 
 `dist/index.html` dubbelklikken werkt niet: browsers blokkeren JavaScript-modules via `file://`. Lokaal bekijken kan met `npm run preview`.
 
@@ -33,6 +35,7 @@ npx wrangler kv namespace create BACKUPS        # zet het id in wrangler.toml
 # Zet in wrangler.toml bij ALLOWED_ORIGINS het Render-adres van het dashboard
 openssl rand -base64 32                         # dit wordt de back-upcode
 npx wrangler secret put BACKUP_TOKEN            # plak de back-upcode
+# Geïnstalleerd op 30-11-2026. De code staat in macOS Sleutelhanger, onder "The Nail Club back-upcode".
 npx wrangler deploy                             # geeft het adres, bv. https://nailclub-backup.<account>.workers.dev
 ```
 
@@ -66,7 +69,7 @@ src/
   ui/
     kit.tsx           # formuliervelden, kaarten, statuslabels
     shared.tsx        # periodeschakelaar, bevestigingsdialoog, WhatsApp-links
-  pages/              # Overzicht, Afspraken, Kassa, Kosten, Voorraad, Klanten, Personeel, Behandelingen, Instellingen
+  pages/              # Overzicht, Afspraken, Kassa, Kosten, Voorraad, Klanten, Personeel, Behandelingen, Salaris & privé (Prive.tsx), Instellingen
 styles/
   brand.css           # huisstijl The Nail Club (kleuren, lettertypes) bovenop de BoardUI-tokens
 components/, hooks/, utils/   # BoardUI-componenten (eigen broncode; zijbalk, grafieken en stat-cards aangepast)
@@ -74,16 +77,29 @@ backup-worker/        # Cloudflare Worker voor de online back-up
 render.yaml           # Render Blueprint
 ```
 
+## Light mode
+
+Wissel tussen licht en donker onderaan in de zijbalk. Donker is de standaard; de keuze wordt per apparaat bewaard (`boardui:theme` in localStorage). Een klein script in `index.html` zet het thema vóór React start, zodat er geen witte flits is. De lichte huisstijl staat in `styles/brand.css` onder `:root:not(.dark)`, met gouden tekst in een donkerder goud (accent-800 `#6e5a3a`) om aan WCAG AA te voldoen.
+
+## Salaris & privé (eenmanszaak)
+
+- **Salaris:** de eigenaresse bouwt per afgerekende klant die zij zelf behandelt een percentage van de **behandelprijs** op (standaard 40%; instelbaar via *Salaris & privé → Instellen*). Toeslagen voor te laat komen en productverkoop blijven in de zaak. Klanten van medewerkers vallen onder hun commissie.
+- **Uitbetalen** is een **privé-opname**: bij een eenmanszaak verlaagt het de winst niet, wel het geld in de zaak. Boek het eigen salaris dus niet bij *Kosten*.
+- **Eén rekening, twee potjes:** *Geld van de zaak* = kassa − kosten − opnames + inbreng; *Geld van jou* = opnames − inbreng + privé-inkomen − privé-uitgaven (sinds de start in de app). Er is een waarschuwing als het opgebouwde salaris hoger is dan wat de zaak over heeft.
+- **Privébudget:** eigen inkomsten en uitgaven per categorie, los van de zaakcijfers. Uitbetaald salaris verschijnt er vanzelf als inkomen.
+- Datamodel: nieuwe lijsten `transfers` en `personal` en de instellingen `ownerPayPct` en `ownerStaffId`. Oude gegevens en back-ups worden automatisch aangevuld; de sleutel `nailclub-dashboard-v1` en `version: 1` zijn gelijk gebleven.
+
 ## Prijslijst en beleid
 
-De prijslijst (Hands, Length, Full Set Designs, Feet, Extras) wordt bij een nieuwe installatie voorgeladen; via *Behandelingen → Prijslijst laden* worden ontbrekende items toegevoegd. De **duur per behandeling** staat op 0 (onbekend) en moet nog door de eigenaresse worden ingevuld; zonder duur werkt de waarschuwing voor dubbele boekingen niet.
+De prijslijst (Hands, Length, Full Set Designs, Feet, Extras) wordt bij een nieuwe installatie voorgeladen; via *Behandelingen → Prijslijst laden* worden ontbrekende items toegevoegd. De duur hangt af van de combinatie die een klant kiest. Die vul je daarom **per afspraak** in (optioneel). Is de duur ingevuld, dan waarschuwt de app bij een dubbele boeking. Een vaste duur per behandeling kan nog steeds, maar hoeft niet.
 
 Beleid (instelbaar bij *Salonbeleid*): toeslag tot 15 min te laat SRD 150; ruim te laat SRD 200–250; aanbetaling niet terug bij annuleren binnen 24 uur of bij een no-show.
 
 ## Hoe de cijfers berekend worden
 
 - **Omzet**: alle kassaregels in de periode (cash + bank), inclusief aanbetalingen en toeslagen.
-- **Winst**: omzet min geboekte kosten in dezelfde periode.
+- **Winst**: omzet min geboekte kosten in dezelfde periode (het salaris van de eigenaresse is een privé-opname en telt hier niet mee).
+- **Salaris eigenaresse**: percentage × behandelprijs van haar eigen afgerekende klanten.
 - **No-shows**: no-shows ÷ (afgerekende afspraken + no-shows).
 - **Gem. per bezoek**: behandelprijs (zonder toeslagen) ÷ aantal afgerekende afspraken.
 - **Afrekenen**: behandeling + toeslag te laat − ontvangen aanbetaling.

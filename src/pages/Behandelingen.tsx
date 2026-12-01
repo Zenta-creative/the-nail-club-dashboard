@@ -27,7 +27,7 @@ export function ServiceModal({ item, onClose }: { item: Service | null; onClose:
           <Input label="Naam" placeholder="bv. BIAB overlay handen" value={s.name} onChange={(v) => setS({ ...s, name: v })} autoFocus />
           <FormGrid>
             <Pick label="Categorie" value={s.category} onChange={(v) => setS({ ...s, category: v })} options={SERVICE_CATEGORIES.map((c) => ({ id: c, label: c }))} />
-            <NumInput label="Duur (minuten)" value={s.duration} step={15} onChange={(v) => setS({ ...s, duration: v })} hint="Nodig om dubbele boekingen te herkennen. 0 = onbekend." />
+            <NumInput label="Duur (minuten)" value={s.duration} step={15} onChange={(v) => setS({ ...s, duration: v })} hint="Optioneel. Meestal hangt de duur af van de combinatie; die vul je dan per afspraak in." />
             <MoneyInput label={s.priceMax ? "Prijs vanaf" : "Prijs"} value={s.price} onChange={(v) => setS({ ...s, price: v })} />
             <MoneyInput label="Prijs tot (optioneel)" value={s.priceMax ?? 0} onChange={(v) => setS({ ...s, priceMax: v || undefined })} hint="Alleen bij een range, zoals 200–275." />
           </FormGrid>
@@ -58,13 +58,12 @@ export function Behandelingen() {
   const { ask, dialog } = useConfirm();
   const catIdx = (c: string) => { const i = SERVICE_CATEGORIES.indexOf(c); return i < 0 ? 99 : i; };
   const sorted = [...d.services].sort((a, b) => catIdx(a.category) - catIdx(b.category) || a.price - b.price || a.name.localeCompare(b.name));
-  const unknownDuration = d.services.filter((s) => s.active && !s.duration).length;
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Behandelingen & prijslijst"
-        description={unknownDuration ? `Alle bedragen in SRD. Nog bij ${unknownDuration} behandelingen de duur invullen.` : "Alle bedragen in SRD. Afspraken en de kassa rekenen met deze prijzen."}
+        description="Alle bedragen in SRD. Afspraken en de kassa rekenen met deze prijzen. De duur vul je per afspraak in."
         actions={
           <>
             <Button variant="secondary" leadingIcon={RiDownload2Line} onClick={() => { const n = loadPriceList(); toast.success(n ? `${n} behandelingen toegevoegd` : "Prijslijst is al compleet"); }}>Prijslijst laden</Button>
@@ -95,7 +94,7 @@ export function Behandelingen() {
                 <TableRow key={s.id} id={s.id}>
                   <TableCell>{s.name}</TableCell>
                   <TableCell>{s.category}</TableCell>
-                  <TableCell>{s.duration ? `${s.duration} min` : <span className="text-text-tertiary">nog invullen</span>}</TableCell>
+                  <TableCell>{s.duration ? `${s.duration} min` : <span className="text-text-tertiary">per afspraak</span>}</TableCell>
                   <TableCell className="tabular-nums">{priceLabel(s)}</TableCell>
                   <TableCell>{s.active ? <Chip variant="caption" color="lime">Actief</Chip> : <Chip variant="caption" color="neutral">Inactief</Chip>}</TableCell>
                   <TableCell>

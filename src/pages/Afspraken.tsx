@@ -57,7 +57,9 @@ export function ApptModal({ item, defaultDate, onClose }: { item: Appointment | 
 
   const items = lineItems(d, a);
   const listPrice = items.reduce((t, l) => t + l.amount, 0);
-  const duration = items.reduce((t, l) => t + l.service.duration * l.qty, 0);
+  // Duur per afspraak (v2.1): de combinatie bepaalt de tijd. Anders de som van bekende behandelduren.
+  const apptDuration = (x: Appointment) => x.duration || lineItems(d, x).reduce((t, l) => t + l.service.duration * l.qty, 0);
+  const duration = apptDuration(a);
   const hasRange = items.some((l) => l.service.priceMax);
 
   const recalc = (next: Appointment) => {
@@ -76,7 +78,7 @@ export function ApptModal({ item, defaultDate, onClose }: { item: Appointment | 
     const end = start + duration;
     return d.appointments.find((o) => {
       if (o.id === a.id || o.date !== a.date || o.staffId !== a.staffId || o.status !== "gepland") return false;
-      const od = lineItems(d, o).reduce((t, l) => t + l.service.duration * l.qty, 0);
+      const od = apptDuration(o);
       if (!od) return false;
       const os = toMin(o.time);
       return start < os + od && os < end;
@@ -94,6 +96,7 @@ export function ApptModal({ item, defaultDate, onClose }: { item: Appointment | 
             <FormGrid>
               <DateInput label="Datum" value={a.date} onChange={(v) => setA({ ...a, date: v })} />
               <TimeInput label="Tijd" value={a.time} onChange={(v) => setA({ ...a, time: v })} />
+              <NumInput label="Duur (minuten, optioneel)" value={a.duration ?? 0} min={0} step={15} onChange={(v) => setA({ ...a, duration: v || undefined })} hint="Hangt af van de combinatie. Ingevuld = waarschuwing bij dubbele boeking." />
             </FormGrid>
             <div className="flex items-end gap-2">
               <Pick
@@ -115,7 +118,7 @@ export function ApptModal({ item, defaultDate, onClose }: { item: Appointment | 
                 <div className="flex max-h-80 flex-col gap-3 overflow-y-auto rounded-xl border border-border-button-default p-3">
                   {groups.map((g) => (
                     <div key={g.c} className="flex flex-col gap-1.5">
-                      <p className="brand-caps text-[11px] text-accent-700">{g.c}</p>
+                      <p className="brand-caps text-[11px] text-brand-gold-muted">{g.c}</p>
                       <div className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2">
                         {g.list.map((s) => {
                           const on = a.serviceIds.includes(s.id);
@@ -232,7 +235,7 @@ export function CheckoutModal({ appt, onClose }: { appt: Appointment; onClose: (
             {lateFee > 0 && (<><dt className="text-text-secondary">Toeslag te laat</dt><dd className="tabular-nums text-text-primary">+ {money(lateFee)}</dd></>)}
             {deposit > 0 && (<><dt className="text-text-secondary">Aanbetaling al ontvangen</dt><dd className="tabular-nums text-text-primary">− {money(deposit)}</dd></>)}
             <dt className="mt-1 border-t border-separator-border pt-1 text-body-medium text-text-primary">Nu te betalen</dt>
-            <dd className="mt-1 border-t border-separator-border pt-1 text-body-medium tabular-nums text-accent-300">{money(amount)}</dd>
+            <dd className="mt-1 border-t border-separator-border pt-1 text-body-medium tabular-nums text-brand-gold-strong">{money(amount)}</dd>
           </dl>
         </div>
       </ModalBody>
@@ -511,9 +514,9 @@ export function Afspraken() {
               const list = weekAppts.filter((a) => a.date === day).sort((a, b) => a.time.localeCompare(b.time));
               const isToday = day === t;
               return (
-                <div key={day} className={cx("flex min-h-40 flex-col gap-2 rounded-2xl p-2", isToday ? "bg-accent-950 ring-1 ring-inset ring-accent-800" : "bg-background-secondary-default")}>
+                <div key={day} className={cx("flex min-h-40 flex-col gap-2 rounded-2xl p-2", isToday ? "bg-brand-gold-surface ring-1 ring-inset ring-brand-gold-ring" : "bg-background-secondary-default")}>
                   <div className="flex items-center justify-between px-1">
-                    <span className={cx("text-caption-1-semibold", isToday ? "text-accent-400" : "text-text-secondary")}>{nlDate(day).split(" ").slice(0, 3).join(" ")}</span>
+                    <span className={cx("text-caption-1-semibold", isToday ? "text-brand-gold" : "text-text-secondary")}>{nlDate(day).split(" ").slice(0, 3).join(" ")}</span>
                     <Button size="xs" variant="ghost" iconOnly leadingIcon={RiAddLine} aria-label={`Afspraak op ${nlDateShort(day)}`} onClick={() => flow.create(day)} />
                   </div>
                   {list.map((a) => <ApptCard key={a.id} a={a} compact onClick={() => flow.open(a)} />)}

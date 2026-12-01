@@ -5,7 +5,7 @@ compatibility_date = "2026-11-01"
 # Vervang het id na: npx wrangler kv namespace create BACKUPS
 [[kv_namespaces]]
 binding = "BACKUPS"
-id = "VUL_HIER_HET_KV_ID_IN"
+id = "b05d194c80e74312acad330968afda60"
 
 [vars]
 # Het adres van het dashboard op Render (zonder slash aan het eind). Meerdere: komma-gescheiden.

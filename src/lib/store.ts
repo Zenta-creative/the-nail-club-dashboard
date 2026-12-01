@@ -53,6 +53,8 @@ export interface Appointment {
   deposit?: { amount: number; method: PayMethod; date: string; saleId: string };
   /** Toeslag voor te laat komen (salonbeleid), vastgelegd bij afrekenen. */
   lateFee?: number;
+  /** v2.1 — verwachte duur in minuten voor deze afspraak (hangt af van de combinatie); 0/leeg = onbekend */
+  duration?: number;
   /** Aanbetaling vervallen bij annulering binnen de termijn of no-show. */
   depositForfeited?: boolean;
 }
@@ -120,6 +122,10 @@ export interface Settings {
   /** Online back-up (versleuteld) */
   cloudUrl: string;
   cloudLastAt: string | null;
+  /** Salaris eigenaresse (v2.1): percentage van de behandelprijs van haar eigen klanten */
+  ownerPayPct: number;
+  /** Welke medewerker de eigenaresse is (haar eigen klanten) */
+  ownerStaffId: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -136,7 +142,52 @@ export const DEFAULT_SETTINGS: Settings = {
   messageLang: "nl",
   cloudUrl: "",
   cloudLastAt: null,
+  ownerPayPct: 40,
+  ownerStaffId: "eigenaresse",
 };
+
+/* ---------------------------------------------- zaak ↔ privé (v2.1, eenmanszaak) */
+
+/**
+ * Geld tussen zaak en privé. Bij een eenmanszaak is het salaris van de eigenaresse
+ * een privé-opname: het verlaagt de winst niet, wel het geld dat in de zaak blijft.
+ *   opname  = zaak → privé (salaris of ander geld voor privé)
+ *   inbreng = privé → zaak
+ */
+export type TransferKind = "salaris" | "opname" | "inbreng";
+export interface Transfer {
+  id: string;
+  date: string;
+  kind: TransferKind;
+  amount: number;
+  method: PayMethod;
+  note: string;
+}
+
+export const PERSONAL_CATEGORIES = [
+  "Wonen",
+  "Boodschappen",
+  "Vervoer",
+  "Telefoon & internet",
+  "Kinderen & familie",
+  "Gezondheid",
+  "Kleding & verzorging",
+  "Uitgaan & vrije tijd",
+  "Sparen",
+  "Overig",
+] as const;
+export type PersonalCategory = (typeof PERSONAL_CATEGORIES)[number];
+
+/** Privébudget: inkomsten en uitgaven van de eigenaresse zelf, los van de zaakcijfers. */
+export interface PersonalEntry {
+  id: string;
+  date: string;
+  type: "inkomst" | "uitgave";
+  category: PersonalCategory | "Inkomen";
+  description: string;
+  amount: number;
+  method: PayMethod;
+}
 
 export interface Data {
   version: 1;
@@ -148,6 +199,9 @@ export interface Data {
   sales: Sale[];
   expenses: Expense[];
   stock: StockItem[];
+  /** v2.1 — ontbreken in oudere gegevens/back-ups; normalize() vult ze aan */
+  transfers: Transfer[];
+  personal: PersonalEntry[];
 }
 
 /* -------------------------------------------------------------- prijslijst */
@@ -219,6 +273,8 @@ function empty(): Data {
     sales: [],
     expenses: [],
     stock: [],
+    transfers: [],
+    personal: [],
   };
 }
 
@@ -305,7 +361,7 @@ try {
 
 /* ------------------------------------------------------------- generic CRUD */
 
-type ListKey = "services" | "clients" | "staff" | "appointments" | "sales" | "expenses" | "stock";
+type ListKey = "services" | "clients" | "staff" | "appointments" | "sales" | "expenses" | "stock" | "transfers" | "personal";
 
 export function upsert<K extends ListKey>(key: K, item: Data[K][number]) {
   update((d) => {
@@ -436,4 +492,48 @@ export function downloadCsv(filename: string, rows: (string | number)[][]) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/* ------------------------------------------------------- salaris eigenaresse */
+
+/**
+ * Opgebouwd salaris in een periode: ownerPayPct van de behandelprijs van haar eigen
+ * afgerekende klanten. Toeslagen voor te laat komen en productverkoop tellen niet mee.
+ * - afgerekende afspraak: a.price (behandelprijs incl. aanbetaling, zonder toeslag)
+ * - losse kassaregel "Behandeling" zonder afspraak: het bedrag
+ */
+export function ownerPayBase(d: Data, from: string, to: string) {
+  const me = d.settings.ownerStaffId;
+  const appts = d.appointments.filter((a) => a.staffId === me && a.status === "voltooid" && a.date >= from && a.date <= to);
+  const loose = d.sales.filter((x) => x.category === "Behandeling" && !x.appointmentId && x.staffId === me && x.date >= from && x.date <= to);
+  const base = appts.reduce((t, a) => t + a.price, 0) + loose.reduce((t, x) => t + x.amount, 0);
+  return { base, count: appts.length + loose.length, accrued: (base * d.settings.ownerPayPct) / 100 };
+}
+
+const sum = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((t, x) => t + f(x), 0);
+
+/**
+ * De twee potjes op één rekening (sinds het begin in de app, zonder beginsaldo):
+ *   zaak  = kassa − kosten − opnames (salaris + overig) + inbreng
+ *   privé = opnames − inbreng + privé-inkomsten − privé-uitgaven
+ * Plus het salaris dat is opgebouwd maar nog niet uitbetaald.
+ */
+export function moneySplit(d: Data, upTo = "9999-12-31") {
+  const upto = <T extends { date: string }>(xs: T[]) => xs.filter((x) => x.date <= upTo);
+  const tr = upto(d.transfers);
+  const kassa = sum(upto(d.sales), (x) => x.amount);
+  const kosten = sum(upto(d.expenses), (x) => x.amount);
+  const salarisBetaald = sum(tr.filter((t) => t.kind === "salaris"), (t) => t.amount);
+  const opnames = sum(tr.filter((t) => t.kind === "opname"), (t) => t.amount);
+  const inbreng = sum(tr.filter((t) => t.kind === "inbreng"), (t) => t.amount);
+  const p = upto(d.personal);
+  const privIn = sum(p.filter((x) => x.type === "inkomst"), (x) => x.amount);
+  const privUit = sum(p.filter((x) => x.type === "uitgave"), (x) => x.amount);
+  const opgebouwd = ownerPayBase(d, "0000-01-01", upTo).accrued;
+  return {
+    kassa, kosten, salarisBetaald, opnames, inbreng, privIn, privUit, opgebouwd,
+    zaak: kassa - kosten - salarisBetaald - opnames + inbreng,
+    prive: salarisBetaald + opnames - inbreng + privIn - privUit,
+    teBetalen: Math.max(0, opgebouwd - salarisBetaald),
+  };
 }

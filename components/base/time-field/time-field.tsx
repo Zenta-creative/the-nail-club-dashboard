@@ -51,7 +51,7 @@ const SEGMENT = [
   "transition-colors duration-100 ease-out",
   "data-[placeholder]:text-text-tertiary",
   "data-[type=literal]:px-0 data-[type=literal]:text-text-tertiary",
-  "data-[focused]:bg-accent-500 data-[focused]:text-white",
+  "data-[focused]:bg-accent-500 data-[focused]:text-button-primary-foreground",
   "data-[disabled]:text-input-disabled-text",
 ].join(" ");
 

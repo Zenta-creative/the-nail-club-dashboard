@@ -113,20 +113,20 @@ function NavItem({
         "transition-[width,background-color] duration-300 ease-in-out",
         collapsed ? "w-9" : "w-full",
         isSelected
-          ? "bg-accent-950 ring-1 ring-inset ring-accent-800"
+          ? "bg-brand-gold-surface ring-1 ring-inset ring-brand-gold-ring"
           : "hover:bg-background-secondary-hover",
       )}
     >
       <span className="flex min-w-0 items-center gap-2">
         <Icon
-          className={cx("size-5 shrink-0", isSelected ? "text-accent-500" : "text-foreground-icon-secondary")}
+          className={cx("size-5 shrink-0", isSelected ? "text-brand-gold" : "text-foreground-icon-secondary")}
           aria-hidden
         />
         <Collapsible collapsed={collapsed}>
           <span
             className={cx(
               "text-body-medium whitespace-nowrap",
-              isSelected ? "text-accent-300" : "text-text-secondary",
+              isSelected ? "text-brand-gold-strong" : "text-text-secondary",
             )}
           >
             {label}
@@ -355,12 +355,12 @@ export function DashboardSidebar({
             )}
           >
             <div className={cx("flex min-w-0 items-center gap-2.5", collapsed && "justify-center")}>
-              <span aria-hidden className="flex h-11 w-9 shrink-0 items-center justify-center rounded-full border border-accent-700 font-display text-[15px] font-semibold italic text-accent-500">
+              <span aria-hidden className="flex h-11 w-9 shrink-0 items-center justify-center rounded-full border border-brand-gold-muted font-display text-[15px] font-semibold italic text-brand-gold">
                 {brandMonogram}
               </span>
               <Collapsible collapsed={collapsed}>
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="brand-caps truncate text-[13px] leading-tight text-accent-300">{brandName}</span>
+                  <span className="brand-caps truncate text-[13px] leading-tight text-brand-gold-strong">{brandName}</span>
                   <span className="truncate text-caption-1-medium text-text-tertiary">{brandCaption}</span>
                 </span>
               </Collapsible>
