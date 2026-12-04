@@ -460,6 +460,7 @@ export function Afspraken() {
   const d = useData();
   const [view, setView] = useState<"week" | "lijst">("week");
   const [anchor, setAnchor] = useState(weekStart(today()));
+  const [pastShown, setPastShown] = useState(50);
   const flow = useApptFlow();
   const t = today();
 
@@ -467,7 +468,8 @@ export function Afspraken() {
   const weekAppts = d.appointments.filter((a) => a.date >= days[0] && a.date <= days[6]);
   const overdue = d.appointments.filter((a) => a.status === "gepland" && a.date < t);
   const upcoming = [...d.appointments].filter((a) => a.date >= t).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-  const past = [...d.appointments].filter((a) => a.date < t).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)).slice(0, 50);
+  const pastAll = [...d.appointments].filter((a) => a.date < t).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+  const past = pastAll.slice(0, pastShown);
   const ws = fromISO(days[0]);
   const weekTotal = weekAppts.filter((a) => a.status !== "geannuleerd" && a.status !== "no-show").reduce((s, a) => s + a.price, 0);
 
@@ -527,7 +529,7 @@ export function Afspraken() {
         </Card>
       ) : (
         <div className="flex flex-col gap-6">
-          {[{ title: "Komend", rows: upcoming }, { title: "Afgelopen (laatste 50)", rows: past }].map((g) => (
+          {[{ title: "Komend", rows: upcoming }, { title: `Afgelopen (${pastAll.length})`, rows: past }].map((g) => (
             <Card key={g.title} title={g.title}>
               {g.rows.length === 0 ? (
                 <Empty icon={RiCalendarLine} title="Geen afspraken" />
@@ -556,6 +558,13 @@ export function Afspraken() {
                     ))}
                   </TableBody>
                 </Table>
+              )}
+              {g.rows === past && pastAll.length > past.length && (
+                <div className="mt-4 flex justify-center">
+                  <Button variant="secondary" onClick={() => setPastShown((n) => n + 50)}>
+                    Meer tonen ({pastAll.length - past.length} over)
+                  </Button>
+                </div>
               )}
             </Card>
           ))}
