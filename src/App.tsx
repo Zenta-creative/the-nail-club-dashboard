@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  RiArchiveLine, RiCalendarLine, RiCashLine, RiDashboardLine, RiPriceTag3Line, RiReceiptLine,
+  RiArchiveLine, RiCalendarLine, RiFundsLine, RiCashLine, RiDashboardLine, RiPriceTag3Line, RiReceiptLine,
   RiGlobalLine, RiLockLine, RiMenuLine, RiSettings4Line, RiTeamLine, RiUserHeartLine, RiWallet3Line,
 } from "@remixicon/react";
 import { DashboardSidebar, type DashboardNavItem } from "@/components/application/dashboard/dashboard-sidebar";
@@ -18,6 +18,8 @@ import { Klanten } from "./pages/Klanten";
 import { Personeel } from "./pages/Personeel";
 import { Behandelingen } from "./pages/Behandelingen";
 import { Prive } from "./pages/Prive";
+import { Financien } from "./pages/Financien";
+import { QuickAddButton } from "./ui/QuickAdd";
 import { Aanvragen, pendingCount } from "./pages/Aanvragen";
 import { fetchWebBookings, isLinked } from "./lib/web";
 import { getData } from "./lib/store";
@@ -33,6 +35,7 @@ const PAGES: Record<string, () => React.ReactElement> = {
   personeel: Personeel,
   behandelingen: Behandelingen,
   prive: Prive,
+  financien: Financien,
   aanvragen: Aanvragen,
   instellingen: Instellingen,
 };
@@ -90,6 +93,7 @@ export default function App() {
     { key: "overzicht", label: "Overzicht", icon: RiDashboardLine, href: "#/overzicht" },
     { key: "afspraken", label: "Afspraken", icon: RiCalendarLine, href: "#/afspraken", badge: todayCount || undefined },
     { key: "aanvragen", label: "Online aanvragen", icon: RiGlobalLine, href: "#/aanvragen", badge: webPending || undefined },
+    { key: "financien", label: "Financiën", icon: RiFundsLine, href: "#/financien" },
     { key: "kassa", label: "Kassa", icon: RiCashLine, href: "#/kassa" },
     { key: "kosten", label: "Kosten", icon: RiReceiptLine, href: "#/kosten" },
     { key: "voorraad", label: "Voorraad", icon: RiArchiveLine, href: "#/voorraad", badge: lowCount || undefined },
@@ -112,7 +116,7 @@ export default function App() {
     secondary,
     selected: page,
     brandName: d.settings.salonName || "Salon",
-    brandCaption: "Bedrijfsdashboard · v2.3",
+    brandCaption: "Bedrijfsdashboard · v2.4",
   };
 
   return (
@@ -147,10 +151,11 @@ export default function App() {
       </Drawer>
 
       <main id="main" className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-[1400px] flex-col gap-6 px-4 py-4 lg:px-4">
+        <div className="mx-auto flex max-w-[1400px] flex-col gap-6 px-4 pt-4 pb-24 lg:px-4">
           <Page />
         </div>
       </main>
+      <QuickAddButton />
     </div>
   );
 }

@@ -55,7 +55,7 @@ function TransferModal({ item, kind, suggested, onClose }: { item: Transfer | nu
   );
 }
 
-function PersonalModal({ item, type, onClose }: { item: PersonalEntry | null; type: PersonalEntry["type"]; onClose: () => void }) {
+export function PersonalModal({ item, type, onClose }: { item: PersonalEntry | null; type: PersonalEntry["type"]; onClose: () => void }) {
   const [e, setE] = useState<PersonalEntry>(
     item ?? { id: uid(), date: today(), type, category: type === "inkomst" ? "Inkomen" : "Boodschappen", description: "", amount: 0, method: "bank" },
   );

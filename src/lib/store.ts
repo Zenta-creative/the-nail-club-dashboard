@@ -131,6 +131,10 @@ export interface Settings {
   /** Website-boekingen (v2.3): adres van de website en de salon-code voor de API */
   webUrl: string;
   webToken: string;
+  /** v2.4 — beginsaldo kas en bank op een datum (door de eigenaresse ingevuld); null = nog niet ingesteld */
+  openingBalance: { date: string; cash: number; bank: number } | null;
+  /** v2.4 — maandbudget per categorie, sleutel "prive:<categorie>" of "zaak:<categorie>"; ontbreekt = geen budget */
+  budgets: Record<string, number>;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -151,7 +155,20 @@ export const DEFAULT_SETTINGS: Settings = {
   ownerStaffId: "eigenaresse",
   webUrl: "",
   webToken: "",
+  openingBalance: null,
+  budgets: {},
 };
+
+/* ------------------------------------------------- kas ↔ bank (v2.4) */
+
+/** Geld verplaatsen tussen kas en bank (storten of opnemen); verandert het totaal niet. */
+export interface CashMove {
+  id: string;
+  date: string;
+  from: PayMethod; // "cash" = kas → bank (storten), "bank" = bank → kas (opnemen)
+  amount: number;
+  note: string;
+}
 
 /* ---------------------------------------------- zaak ↔ privé (v2.1, eenmanszaak) */
 
@@ -209,6 +226,8 @@ export interface Data {
   /** v2.1 — ontbreken in oudere gegevens/back-ups; normalize() vult ze aan */
   transfers: Transfer[];
   personal: PersonalEntry[];
+  /** v2.4 — ontbreekt in oudere gegevens; normalize() vult aan */
+  cashMoves: CashMove[];
 }
 
 /* -------------------------------------------------------------- prijslijst */
@@ -282,6 +301,7 @@ export function empty(): Data {
     stock: [],
     transfers: [],
     personal: [],
+    cashMoves: [],
   };
 }
 
@@ -374,7 +394,7 @@ try {
 
 /* ------------------------------------------------------------- generic CRUD */
 
-type ListKey = "services" | "clients" | "staff" | "appointments" | "sales" | "expenses" | "stock" | "transfers" | "personal";
+type ListKey = "services" | "clients" | "staff" | "appointments" | "sales" | "expenses" | "stock" | "transfers" | "personal" | "cashMoves";
 
 export function upsert<K extends ListKey>(key: K, item: Data[K][number]) {
   update((d) => {
@@ -550,3 +570,26 @@ export function moneySplit(d: Data, upTo = "9999-12-31") {
     teBetalen: Math.max(0, opgebouwd - salarisBetaald),
   };
 }
+
+/* ------------------------------------------------------- saldo kas/bank (v2.4) */
+
+/**
+ * Saldo van kas en bank vanaf het beginsaldo. Zaak en privé lopen via dezelfde kas en rekening,
+ * dus geld tussen zaak en privé (salaris, opname, inbreng) verandert het saldo niet.
+ *   + kassa (incl. aanbetalingen) + privé-inkomsten − kosten − privé-uitgaven ± kas↔bank
+ */
+export function balance(d: Data, upTo = "9999-12-31") {
+  const ob = d.settings.openingBalance;
+  if (!ob) return null;
+  const inR = (x: { date: string }) => x.date >= ob.date && x.date <= upTo;
+  const per = (m: PayMethod) =>
+    sum(d.sales.filter((x) => inR(x) && x.method === m), (x) => x.amount) +
+    sum(d.personal.filter((x) => inR(x) && x.method === m), (x) => (x.type === "inkomst" ? x.amount : -x.amount)) -
+    sum(d.expenses.filter((x) => inR(x) && x.method === m), (x) => x.amount) +
+    sum((d.cashMoves ?? []).filter(inR), (x) => (x.from === m ? -x.amount : x.amount));
+  const cash = ob.cash + per("cash");
+  const bank = ob.bank + per("bank");
+  return { since: ob.date, cash, bank, total: cash + bank };
+}
+
+export const budgetKey = (scope: "zaak" | "prive", category: string) => `${scope}:${category}`;

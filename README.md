@@ -1,6 +1,8 @@
-# The Nail Club — bedrijfsdashboard (v2.3)
+# The Nail Club — bedrijfsdashboard (v2.4)
 
 Dashboard voor The Nail Club (Paramaribo) om de nagelsalon bij te houden: afspraken, kassa, kosten, voorraad, klanten, personeel/commissie en de prijslijst. Alle bedragen in SRD. Gebouwd door Zenta Creative met React, TypeScript, Vite, Tailwind CSS v4 en [BoardUI](https://boardui.com)-componenten.
+
+**v2.4:** *Financiën*: alles samen (zaak en privé) per periode, saldo van kas en bank vanaf een beginsaldo (kas ↔ bank verplaatsen), maandbudget per categorie met waarschuwing, uitsplitsing per categorie met de losse aankopen, de laatste 12 maanden, en alle boekingen doorzoeken en exporteren. Op elke pagina een knop *Uitgave* om snel iets te loggen (standaard privé); het dashboard onthoudt per omschrijving zaak/privé, categorie en betaalwijze. Datamodel (alleen toevoegingen): `settings.openingBalance`, `settings.budgets`, `cashMoves`.
 
 **v2.3:** *Online aanvragen*: boekingen van de website accepteren, een ander tijdstip voorstellen of weigeren; geaccepteerd komt in de agenda (klant wordt op telefoonnummer herkend of aangemaakt). Herstel-links voor klanten die hun wachtwoord kwijt zijn.
 
