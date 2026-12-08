@@ -212,6 +212,7 @@ export function Financien() {
   const pay = ownerPayBase(d, r.from, r.to);
   const privIn = sum(rows.filter((x) => x.kind === "in" && x.scope === "prive"));
   const uitPrive = sum(rows.filter((x) => x.kind === "uit" && x.scope === "prive"));
+  const uitZaak = sum(rows.filter((x) => x.kind === "uit" && x.scope === "zaak"));
   const over = pay.accrued + privIn - uitPrive;
 
   // Uitsplitsing per categorie, met budget (per maand).
@@ -270,7 +271,7 @@ export function Financien() {
           <div className="flex flex-col gap-4">
             <Empty icon={RiBankLine} title="Nog geen beginsaldo" text="Vul in wat er in de kas en op de bank stond aan het begin van de maand. Daarna houdt het dashboard het saldo zelf bij." action={<Button onClick={() => setModal("opening")}>Beginsaldo invullen</Button>} />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <Tile label="Uitgaven privé" value={uitPrive} sub={`Jouw eigen uitgaven, ${r.label}`} />
+              <Tile label="Uitgaven zaak" value={uitZaak} sub={`Kosten van de salon, ${r.label}`} />
             </div>
           </div>
         ) : (
@@ -279,7 +280,7 @@ export function Financien() {
               <Tile label="Kas (cash)" value={bal.cash} sub="Tel de kas om te controleren" tone={bal.cash < 0 ? "warn" : undefined} />
               <Tile label="Bank" value={bal.bank} sub="Vergelijk met je bankapp" tone={bal.bank < 0 ? "warn" : undefined} />
               <Tile label="Totaal" value={bal.total} sub={`Sinds ${nlDate(bal.since)}, zaak en privé samen`} tone={bal.total < 0 ? "warn" : undefined} />
-              <Tile label="Uitgaven privé" value={uitPrive} sub={`Jouw eigen uitgaven, ${r.label}`} />
+              <Tile label="Uitgaven zaak" value={uitZaak} sub={`Kosten van de salon, ${r.label}`} />
             </div>
             {moves.length > 0 && (
               <ul className="flex flex-col">
@@ -301,9 +302,10 @@ export function Financien() {
       </Card>
 
       {/* Periode */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Tile label="Jouw salaris" value={pay.accrued} sub={`${d.settings.ownerPayPct}% van je eigen klanten (${pay.count}×)`} />
         <Tile label="Overige privé-inkomsten" value={privIn} sub="Ander inkomen dan je salaris" />
+        <Tile label="Uitgaven privé" value={uitPrive} sub="Jouw eigen uitgaven" />
         <Tile label="Over" value={over} sub="Salaris + inkomsten − privé-uitgaven" tone={over < 0 ? "warn" : undefined} />
       </div>
 
