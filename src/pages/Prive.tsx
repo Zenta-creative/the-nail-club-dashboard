@@ -62,8 +62,8 @@ export function PersonalModal({ item, type, onClose }: { item: PersonalEntry | n
   return (
     <Modal isOpen onOpenChange={(o) => !o && onClose()}>
       <ModalHeader
-        title={item ? "Bewerken" : e.type === "uitgave" ? "Privé-uitgave" : "Privé-inkomst"}
-        description={e.type === "uitgave" ? "Alleen jouw eigen uitgaven. Zaakkosten horen bij Kosten." : "Ander inkomen dan je salaris uit de zaak. Je salaris komt hier vanzelf bij."}
+        title={item ? "Bewerken" : e.type === "uitgave" ? "Privé-uitgave" : "Extra inkomen"}
+        description={e.type === "uitgave" ? "Alleen jouw eigen uitgaven. Zaakkosten horen bij Kosten." : "Geld dat jij ontvangt buiten de zaak om, bijvoorbeeld een gift of een bijverdienste. Het komt bij je privé en bij het saldo; de zaak blijft gelijk. Je salaris uit de zaak hoef je hier niet in te vullen."}
       />
       <ModalBody>
         <div className="flex flex-col gap-4">
@@ -161,6 +161,13 @@ export function Prive() {
     ...transfers.map((t) => ({ key: t.id, date: t.date, desc: t.note || KIND_LABEL[t.kind], cat: t.kind === "inbreng" ? "Naar de zaak" : "Uit de zaak", method: t.method, amount: t.kind === "inbreng" ? -t.amount : t.amount, edit: null, del: null })),
   ].sort((a, b) => b.date.localeCompare(a.date));
 
+  // Kaart "Geld tussen zaak en privé": boekingen plus extra inkomen (komt alleen bij privé).
+  const extraIn = personal.filter((x) => x.type === "inkomst");
+  const moneyRows = [
+    ...transfers.map((t) => ({ key: t.id, date: t.date, label: KIND_LABEL[t.kind], note: t.note, method: t.method, plus: t.kind === "inbreng", amount: t.amount, edit: () => setTransfer({ item: t, kind: t.kind }), del: () => ask({ title: "Boeking verwijderen?", description: `${KIND_LABEL[t.kind]} · ${money(t.amount)}`, onConfirm: () => remove("transfers", t.id) }) })),
+    ...extraIn.map((x) => ({ key: x.id, date: x.date, label: "Extra inkomen", note: x.description, method: x.method, plus: true, amount: x.amount, edit: () => setEntry({ item: x, type: x.type }), del: () => ask({ title: "Verwijderen?", description: `${x.description} · ${money(x.amount)}`, onConfirm: () => remove("personal", x.id) }) })),
+  ].sort((a, b) => b.date.localeCompare(a.date));
+
   const short = split.teBetalen > 0 && split.zaak < split.teBetalen;
 
   return (
@@ -219,10 +226,11 @@ export function Prive() {
               <div className="flex flex-wrap gap-2">
                 <Button size="small" variant="secondary" leadingIcon={RiArrowLeftRightLine} onClick={() => setTransfer({ item: null, kind: "opname" })}>Opname</Button>
                 <Button size="small" variant="secondary" leadingIcon={RiAddLine} onClick={() => setTransfer({ item: null, kind: "inbreng" })}>Inbreng</Button>
+                <Button size="small" variant="secondary" leadingIcon={RiAddLine} onClick={() => setEntry({ item: null, type: "inkomst" })}>Extra inkomen</Button>
               </div>
             }
           >
-            {transfers.length === 0 ? (
+            {moneyRows.length === 0 ? (
               <Empty icon={RiArrowLeftRightLine} title={`Niets geboekt ${r.label}`} text="Betaal je jezelf uit, of pak je iets uit de kas voor privé? Boek het hier, dan blijft zaak en privé gescheiden." />
             ) : (
               <Table aria-label="Geld tussen zaak en privé">
@@ -234,16 +242,16 @@ export function Prive() {
                   <TableColumn id="act"> </TableColumn>
                 </TableHeader>
                 <TableBody>
-                  {transfers.map((t) => (
-                    <TableRow key={t.id} id={t.id}>
+                  {moneyRows.map((t) => (
+                    <TableRow key={t.key} id={t.key}>
                       <TableCell>{nlDate(t.date)}</TableCell>
-                      <TableCell><span className="flex flex-col"><span>{KIND_LABEL[t.kind]}</span>{t.note && <span className="text-caption-1-medium text-text-tertiary">{t.note}</span>}</span></TableCell>
+                      <TableCell><span className="flex flex-col"><span>{t.label}</span>{t.note && <span className="text-caption-1-medium text-text-tertiary">{t.note}</span>}</span></TableCell>
                       <TableCell><MethodChip method={t.method} /></TableCell>
-                      <TableCell className="whitespace-nowrap tabular-nums">{t.kind === "inbreng" ? "+" : "−"} {money(t.amount)}</TableCell>
+                      <TableCell className="whitespace-nowrap tabular-nums">{t.plus ? "+" : "−"} {money(t.amount)}</TableCell>
                       <TableCell>
                         <div className="flex justify-end gap-1">
-                          <Button size="small" variant="ghost" iconOnly leadingIcon={RiEdit2Line} aria-label="Bewerken" onClick={() => setTransfer({ item: t, kind: t.kind })} />
-                          <Button size="small" variant="ghost" iconOnly leadingIcon={RiDeleteBinLine} aria-label="Verwijderen" onClick={() => ask({ title: "Boeking verwijderen?", description: `${KIND_LABEL[t.kind]} · ${money(t.amount)}`, onConfirm: () => remove("transfers", t.id) })} />
+                          <Button size="small" variant="ghost" iconOnly leadingIcon={RiEdit2Line} aria-label="Bewerken" onClick={t.edit} />
+                          <Button size="small" variant="ghost" iconOnly leadingIcon={RiDeleteBinLine} aria-label="Verwijderen" onClick={t.del} />
                         </div>
                       </TableCell>
                     </TableRow>
