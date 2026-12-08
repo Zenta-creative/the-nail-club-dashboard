@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import {
-  RiAddLine, RiArrowDownSLine, RiArrowLeftRightLine, RiArrowUpSLine, RiBankLine, RiDeleteBinLine, RiDownloadLine,
+  RiAddLine, RiArrowDownSLine, RiArrowUpSLine, RiDeleteBinLine, RiDownloadLine,
   RiEdit2Line, RiErrorWarningLine, RiFundsLine, RiScales3Line,
 } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
@@ -11,11 +11,11 @@ import { Chip } from "@/components/base/badges/chip";
 import { toast } from "@/components/base/toast/toast";
 import { cx } from "@/utils/cx";
 import {
-  balance, budgetKey, finance, moneySplit, downloadCsv, EXPENSE_CATEGORIES, PERSONAL_CATEGORIES, remove, uid, updateSettings, upsert, useData,
-  type CashMove, type Data, type Expense, type PayMethod, type PersonalEntry,
+  budgetKey, finance, moneySplit, downloadCsv, EXPENSE_CATEGORIES, PERSONAL_CATEGORIES, remove, updateSettings, useData,
+  type Data, type Expense, type PayMethod, type PersonalEntry,
 } from "../lib/store";
 import { fromISO, inRange, money, money0, MONTHS_SHORT, nlDate, nlDateShort, periodRange, toISO, today, type Period } from "../lib/format";
-import { Card, DateInput, Empty, FormGrid, MethodChip, MoneyInput, PageHeader, Pick } from "../ui/kit";
+import { Card, Empty, FormGrid, MethodChip, MoneyInput, PageHeader, Pick } from "../ui/kit";
 import { PeriodSwitch, useConfirm } from "../ui/shared";
 import { QuickAddModal, type Scope } from "../ui/QuickAdd";
 import { ExpenseModal } from "./Kosten";
@@ -48,58 +48,6 @@ const sum = (rows: Row[]) => rows.reduce((t, r) => t + r.amount, 0);
 const SCOPE_LABEL: Record<Scope, string> = { prive: "Privé", zaak: "Zaak" };
 
 /* ----------------------------------------------------------------- modals */
-
-function OpeningModal({ onClose }: { onClose: () => void }) {
-  const d = useData();
-  const ob = d.settings.openingBalance;
-  const [date, setDate] = useState(ob?.date ?? periodRange("maand").from);
-  const [cash, setCash] = useState(ob?.cash ?? 0);
-  const [bank, setBank] = useState(ob?.bank ?? 0);
-  return (
-    <Modal isOpen onOpenChange={(o) => !o && onClose()}>
-      <ModalHeader title="Beginsaldo" description="Wat er op deze datum, aan het begin van de dag, in de kas en op de bank stond. Alles wat je vanaf die dag boekt, telt het dashboard erbij op of trekt het eraf." />
-      <ModalBody>
-        <div className="flex flex-col gap-4">
-          <DateInput label="Datum" value={date} onChange={setDate} />
-          <FormGrid>
-            <MoneyInput label="Kas (cash)" value={cash} onChange={setCash} />
-            <MoneyInput label="Bank" value={bank} onChange={setBank} />
-          </FormGrid>
-          <p className="text-caption-1-medium text-text-tertiary">
-            Zaak en privé samen: het geld dat je echt hebt. Klopt het saldo later niet met de kas of je bankapp, dan is er iets niet geboekt.
-          </p>
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button variant="secondary" onClick={onClose}>Annuleren</Button>
-        <Button disabled={!date} onClick={() => { updateSettings({ openingBalance: { date, cash, bank } }); toast.success("Beginsaldo opgeslagen"); onClose(); }}>Opslaan</Button>
-      </ModalFooter>
-    </Modal>
-  );
-}
-
-function MoveModal({ onClose }: { onClose: () => void }) {
-  const [m, setM] = useState<CashMove>({ id: uid(), date: today(), from: "cash", amount: 0, note: "" });
-  return (
-    <Modal isOpen onOpenChange={(o) => !o && onClose()}>
-      <ModalHeader title="Kas ↔ bank" description="Geld storten op de bank of opnemen voor de kas. Het totaal blijft gelijk." />
-      <ModalBody>
-        <div className="flex flex-col gap-4">
-          <FormGrid>
-            <Pick label="Richting" value={m.from} onChange={(v) => setM({ ...m, from: v })} options={[{ id: "cash", label: "Kas → bank (storten)" }, { id: "bank", label: "Bank → kas (opnemen)" }]} />
-            <MoneyInput label="Bedrag" value={m.amount} onChange={(v) => setM({ ...m, amount: v })} />
-            <DateInput label="Datum" value={m.date} onChange={(v) => setM({ ...m, date: v })} />
-          </FormGrid>
-          <Input label="Notitie" placeholder="optioneel" value={m.note} onChange={(v) => setM({ ...m, note: v })} />
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button variant="secondary" onClick={onClose}>Annuleren</Button>
-        <Button disabled={!(m.amount > 0)} onClick={() => { upsert("cashMoves", m); toast.success("Opgeslagen"); onClose(); }}>Opslaan</Button>
-      </ModalFooter>
-    </Modal>
-  );
-}
 
 function BudgetModal({ onClose }: { onClose: () => void }) {
   const d = useData();
@@ -192,7 +140,7 @@ function YearChart({ rows }: { rows: Row[] }) {
 export function Financien() {
   const d = useData();
   const [period, setPeriod] = useState<Period>("maand");
-  const [modal, setModal] = useState<"opening" | "move" | "budget" | "add" | null>(null);
+  const [modal, setModal] = useState<"budget" | "add" | null>(null);
   const [editExp, setEditExp] = useState<Expense | null>(null);
   const [editPers, setEditPers] = useState<PersonalEntry | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -206,12 +154,10 @@ export function Financien() {
   const isMonth = period === "maand" || period === "vorigemaand";
   const all = useMemo(() => allRows(d), [d]);
   const rows = all.filter((x) => inRange(x.date, r.from, r.to));
-  const bal = balance(d);
 
   // Haar eigen deel: salaris (percentage van haar eigen klanten) + overige privé-inkomsten − privé-uitgaven.
   const f = finance(d, r.from, r.to);
   const split = moneySplit(d);
-  const uitZaak = f.kosten;
 
   // Uitsplitsing per categorie, met budget (per maand).
   const budgets = d.settings.budgets ?? {};
@@ -240,7 +186,6 @@ export function Financien() {
     (meth === "alles" || x.method === meth) &&
     (!ql || x.desc.toLowerCase().includes(ql) || x.cat.toLowerCase().includes(ql)),
   );
-  const moves = (d.cashMoves ?? []).filter((m) => !bal || m.date >= bal.since).sort((a, b) => b.date.localeCompare(a.date));
 
   return (
     <div className="flex flex-col gap-6">
@@ -255,57 +200,13 @@ export function Financien() {
         }
       />
 
-      {/* Saldo */}
-      <Card
-        title="Saldo nu"
-        action={
-          <div className="flex flex-wrap gap-2">
-            {bal && <Button size="small" variant="secondary" leadingIcon={RiArrowLeftRightLine} onClick={() => setModal("move")}>Kas ↔ bank</Button>}
-            <Button size="small" variant="secondary" leadingIcon={RiEdit2Line} onClick={() => setModal("opening")}>{bal ? "Beginsaldo" : "Beginsaldo invullen"}</Button>
-          </div>
-        }
-      >
-        {!bal ? (
-          <div className="flex flex-col gap-4">
-            <Empty icon={RiBankLine} title="Nog geen beginsaldo" text="Vul in wat er in de kas en op de bank stond aan het begin van de maand. Daarna houdt het dashboard het saldo zelf bij." action={<Button onClick={() => setModal("opening")}>Beginsaldo invullen</Button>} />
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <Tile label="Uitgaven zaak" value={uitZaak} sub={`Kosten van de salon, ${r.label}`} />
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <Tile label="Kas (cash)" value={bal.cash} sub="Tel de kas om te controleren" tone={bal.cash < 0 ? "warn" : undefined} />
-              <Tile label="Bank" value={bal.bank} sub="Vergelijk met je bankapp" tone={bal.bank < 0 ? "warn" : undefined} />
-              <Tile label="Totaal" value={bal.total} sub={`Sinds ${nlDate(bal.since)}, zaak en privé samen`} tone={bal.total < 0 ? "warn" : undefined} />
-              <Tile label="Uitgaven zaak" value={uitZaak} sub={`Kosten van de salon, ${r.label}`} />
-            </div>
-            {moves.length > 0 && (
-              <ul className="flex flex-col">
-                {moves.slice(0, 5).map((m) => (
-                  <li key={m.id} className="flex items-center justify-between gap-3 border-b border-separator-border py-2 last:border-b-0">
-                    <span className="text-body-regular text-text-secondary">
-                      {nlDateShort(m.date)} · {m.from === "cash" ? "Kas → bank" : "Bank → kas"}{m.note ? ` · ${m.note}` : ""}
-                    </span>
-                    <span className="flex items-center gap-2">
-                      <span className="text-body-regular tabular-nums text-text-primary">{money(m.amount)}</span>
-                      <Button size="small" variant="ghost" iconOnly leadingIcon={RiDeleteBinLine} aria-label="Verwijderen" onClick={() => ask({ title: "Verplaatsing verwijderen?", description: money(m.amount), onConfirm: () => remove("cashMoves", m.id) })} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </Card>
-
       {/* Periode */}
       <h2 className="brand-title -mb-2 text-[20px] leading-7">De zaak, {r.label}</h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Tile label="Omzet" value={f.omzet} sub="Alles in de kassa" />
-        <Tile label="Winst" value={f.winst} sub="Omzet − kosten, vóór jouw salaris" tone={f.winst < 0 ? "warn" : undefined} />
-        <Tile label="Naar jou" value={f.vanZaak} sub={f.opnames || f.inbreng ? `Salaris ${money0(f.salarisBetaald)} + opnames ${money0(f.opnames)} − inbreng ${money0(f.inbreng)}` : "Uitbetaald salaris"} />
-        <Tile label="Over in de zaak" value={f.zaakOver} sub={`Winst − wat naar jou ging. Totaal sinds de start: ${money0(split.zaak)}`} tone={f.zaakOver < 0 ? "warn" : undefined} />
+        <Tile label="Cash" value={f.zaakCash} sub="Geld van de zaak in de kas" tone={f.zaakCash < 0 ? "warn" : undefined} />
+        <Tile label="Bank" value={f.zaakBank} sub="Geld van de zaak op de bank" tone={f.zaakBank < 0 ? "warn" : undefined} />
+        <Tile label="Bedrijfsuitgaven" value={f.kosten} sub="Alles bij Kosten" />
+        <Tile label="Over in de zaak" value={f.zaakOver} sub={`Omzet ${money0(f.omzet)} − kosten − uitbetaald salaris. Sinds de start: ${money0(split.zaak)}`} tone={f.zaakOver < 0 ? "warn" : undefined} />
       </div>
 
       <h2 className="brand-title -mb-2 text-[20px] leading-7">Jij (privé), {r.label}</h2>
@@ -449,8 +350,6 @@ export function Financien() {
         )}
       </Card>
 
-      {modal === "opening" && <OpeningModal onClose={() => setModal(null)} />}
-      {modal === "move" && <MoveModal onClose={() => setModal(null)} />}
       {modal === "budget" && <BudgetModal onClose={() => setModal(null)} />}
       {modal === "add" && <QuickAddModal onClose={() => setModal(null)} />}
       {editExp && <ExpenseModal item={editExp} onClose={() => setEditExp(null)} />}

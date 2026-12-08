@@ -1,6 +1,6 @@
 # The Nail Club — bedrijfsdashboard (v2.4)
 
-Dashboard voor The Nail Club (Paramaribo) om de nagelsalon bij te houden: afspraken, kassa, kosten, voorraad, klanten, personeel/commissie en de prijslijst. Alle bedragen in SRD. Gebouwd door Zenta Creative met React, TypeScript, Vite, Tailwind CSS v4 en [BoardUI](https://boardui.com)-componenten.
+Dashboard voor The Nail Club (Paramaribo) om de nagelsalon bij te houden: afspraken, kassa, kosten, voorraad, klanten, financiën en de prijslijst. Alle bedragen in SRD. Gebouwd door Zenta Creative met React, TypeScript, Vite, Tailwind CSS v4 en [BoardUI](https://boardui.com)-componenten.
 
 **v2.4:** *Financiën*: alles samen (zaak en privé) per periode, saldo van kas en bank vanaf een beginsaldo (kas ↔ bank verplaatsen), maandbudget per categorie met waarschuwing, uitsplitsing per categorie met de losse aankopen, de laatste 12 maanden, en alle boekingen doorzoeken en exporteren. Op elke pagina een knop *Uitgave* om snel iets te loggen (standaard privé); het dashboard onthoudt per omschrijving zaak/privé, categorie en betaalwijze. Datamodel (alleen toevoegingen): `settings.openingBalance`, `settings.budgets`, `cashMoves`.
 
@@ -93,7 +93,7 @@ src/
   ui/
     kit.tsx           # formuliervelden, kaarten, statuslabels
     shared.tsx        # periodeschakelaar, bevestigingsdialoog, WhatsApp-links
-  pages/              # Overzicht, Afspraken, Kassa, Kosten, Voorraad, Klanten, Personeel, Behandelingen, Salaris & privé (Prive.tsx), Instellingen
+  pages/              # Overzicht, Afspraken, Kassa, Kosten, Voorraad, Klanten, Behandelingen, Financiën, Salaris & privé (Prive.tsx), Instellingen (Personeel.tsx staat niet meer in het menu: eenmanszaak)
 styles/
   brand.css           # huisstijl The Nail Club (kleuren, lettertypes) bovenop de BoardUI-tokens
 components/, hooks/, utils/   # BoardUI-componenten (eigen broncode; zijbalk, grafieken en stat-cards aangepast)

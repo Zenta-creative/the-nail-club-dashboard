@@ -536,9 +536,9 @@ export function downloadCsv(filename: string, rows: (string | number)[][]) {
  * - losse kassaregel "Behandeling" zonder afspraak: het bedrag
  */
 export function ownerPayBase(d: Data, from: string, to: string) {
-  const me = d.settings.ownerStaffId;
-  const appts = d.appointments.filter((a) => a.staffId === me && a.status === "voltooid" && a.date >= from && a.date <= to);
-  const loose = d.sales.filter((x) => x.category === "Behandeling" && !x.appointmentId && x.staffId === me && x.date >= from && x.date <= to);
+  // Eenmanszaak: alle afgerekende klanten zijn van haar, ongeacht de (oude) medewerker-koppeling.
+  const appts = d.appointments.filter((a) => a.status === "voltooid" && a.date >= from && a.date <= to);
+  const loose = d.sales.filter((x) => x.category === "Behandeling" && !x.appointmentId && x.date >= from && x.date <= to);
   const base = appts.reduce((t, a) => t + a.price, 0) + loose.reduce((t, x) => t + x.amount, 0);
   return { base, count: appts.length + loose.length, accrued: (base * d.settings.ownerPayPct) / 100 };
 }
@@ -617,7 +617,16 @@ export function finance(d: Data, from: string, to: string) {
   const verdiend = ownerPayBase(d, from, to).accrued;
   const winst = omzet - kosten;
   const vanZaak = salarisBetaald + opnames - inbreng;
+  // Geld van de zaak per betaalwijze: kassa − kosten − naar haar + inbreng, plus kas ↔ bank. Cash + bank = zaakOver.
+  const zaakVia = (m: PayMethod) =>
+    sum(inR(d.sales).filter((x) => x.method === m), (x) => x.amount) -
+    sum(inR(d.expenses).filter((x) => x.method === m), (x) => x.amount) -
+    sum(tr.filter((t) => t.kind !== "inbreng" && t.method === m), (t) => t.amount) +
+    sum(tr.filter((t) => t.kind === "inbreng" && t.method === m), (t) => t.amount) +
+    sum(inR(d.cashMoves ?? []), (x) => (x.from === m ? -x.amount : x.amount));
   return {
+    zaakCash: zaakVia("cash"),
+    zaakBank: zaakVia("bank"),
     omzet, kosten, winst, salarisBetaald, opnames, inbreng, extraIn, priveUit, verdiend,
     zaakOver: winst - salarisBetaald - opnames + inbreng,
     zaakNaVolledigSalaris: winst - verdiend - opnames + inbreng,

@@ -70,14 +70,14 @@ export function ApptModal({ item, defaultDate, onClose }: { item: Appointment | 
     recalc({ ...a, serviceIds: on ? [...a.serviceIds, id] : a.serviceIds.filter((x) => x !== id) });
   const setQty = (id: string, q: number) => recalc({ ...a, serviceQty: { ...a.serviceQty, [id]: Math.max(1, Math.round(q)) } });
 
-  // Dubbele boeking: zelfde medewerker, zelfde dag, overlappende tijd (alleen als de duur bekend is).
+  // Dubbele boeking (eenmanszaak): zelfde dag, overlappende tijd (alleen als de duur bekend is).
   const clash = useMemo(() => {
     if (!a.time || !duration) return null;
     const toMin = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
     const start = toMin(a.time);
     const end = start + duration;
     return d.appointments.find((o) => {
-      if (o.id === a.id || o.date !== a.date || o.staffId !== a.staffId || o.status !== "gepland") return false;
+      if (o.id === a.id || o.date !== a.date || o.status !== "gepland") return false;
       const od = apptDuration(o);
       if (!od) return false;
       const os = toMin(o.time);
@@ -156,7 +156,6 @@ export function ApptModal({ item, defaultDate, onClose }: { item: Appointment | 
                 hint={priceTouched && a.price !== listPrice ? "Handmatig aangepast (korting of range)" : undefined}
                 onChange={(v) => { setPriceTouched(true); setA({ ...a, price: v }); }}
               />
-              <Pick label="Medewerker" value={a.staffId} onChange={(v) => setA({ ...a, staffId: v })} options={d.staff.filter((s) => s.active || s.id === a.staffId).map((s) => ({ id: s.id, label: s.name }))} />
               <Pick label="Geboekt via" value={a.channel} onChange={(v) => setA({ ...a, channel: v })} options={CHANNELS.map((c) => ({ id: c, label: c }))} />
             </FormGrid>
             <Textarea label="Notities" rows={2} value={a.notes} onChange={(v) => setA({ ...a, notes: v })} placeholder="bv. removal nodig, ook teennagels, kleurwens" />
@@ -351,7 +350,6 @@ export function ApptDetail({ appt, onClose, onEdit, onCheckout }: { appt: Appoin
   const [depOpen, setDepOpen] = useState(false);
   const [closing, setClosing] = useState<"geannuleerd" | "no-show" | null>(null);
   const client = d.clients.find((c) => c.id === appt.clientId);
-  const staff = d.staff.find((s) => s.id === appt.staffId);
   const waConfirm = client ? waLink(client.phone, confirmationText(d, appt)) : null;
   const waRemind = client ? waLink(client.phone, reminderText(d, appt)) : null;
   return (
@@ -368,7 +366,6 @@ export function ApptDetail({ appt, onClose, onEdit, onCheckout }: { appt: Appoin
               ? `${money(appt.deposit.amount)} ontvangen op ${nlDate(appt.deposit.date)} (${appt.deposit.method === "bank" ? "bank" : "cash"})${appt.depositForfeited ? " · vervallen" : ""}`
               : "Geen"}
           </dd>
-          <dt className="text-text-secondary">Medewerker</dt><dd className="text-text-primary">{staff?.name ?? "—"}</dd>
           <dt className="text-text-secondary">Geboekt via</dt><dd className="text-text-primary">{appt.channel}</dd>
           {client?.notes && (<><dt className="text-text-secondary">Voorkeuren</dt><dd className="text-text-primary">{client.notes}</dd></>)}
           {appt.notes && (<><dt className="text-text-secondary">Notities</dt><dd className="text-text-primary">{appt.notes}</dd></>)}

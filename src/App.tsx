@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   RiArchiveLine, RiCalendarLine, RiFundsLine, RiCashLine, RiDashboardLine, RiPriceTag3Line, RiReceiptLine,
-  RiGlobalLine, RiLockLine, RiMenuLine, RiSettings4Line, RiTeamLine, RiUserHeartLine, RiWallet3Line,
+  RiGlobalLine, RiLockLine, RiMenuLine, RiSettings4Line, RiUserHeartLine, RiWallet3Line,
 } from "@remixicon/react";
 import { DashboardSidebar, type DashboardNavItem } from "@/components/application/dashboard/dashboard-sidebar";
 import { Drawer } from "@/components/base/drawer/drawer";
@@ -15,7 +15,6 @@ import { Kassa } from "./pages/Kassa";
 import { Kosten } from "./pages/Kosten";
 import { Voorraad, isLow } from "./pages/Voorraad";
 import { Klanten } from "./pages/Klanten";
-import { Personeel } from "./pages/Personeel";
 import { Behandelingen } from "./pages/Behandelingen";
 import { Prive } from "./pages/Prive";
 import { Financien } from "./pages/Financien";
@@ -32,7 +31,6 @@ const PAGES: Record<string, () => React.ReactElement> = {
   kosten: Kosten,
   voorraad: Voorraad,
   klanten: Klanten,
-  personeel: Personeel,
   behandelingen: Behandelingen,
   prive: Prive,
   financien: Financien,
@@ -98,7 +96,6 @@ export default function App() {
     { key: "kosten", label: "Kosten", icon: RiReceiptLine, href: "#/kosten" },
     { key: "voorraad", label: "Voorraad", icon: RiArchiveLine, href: "#/voorraad", badge: lowCount || undefined },
     { key: "klanten", label: "Klanten", icon: RiUserHeartLine, href: "#/klanten" },
-    { key: "personeel", label: "Personeel", icon: RiTeamLine, href: "#/personeel" },
     { key: "behandelingen", label: "Behandelingen", icon: RiPriceTag3Line, href: "#/behandelingen" },
     { key: "prive", label: "Salaris & privé", icon: RiWallet3Line, href: "#/prive" },
   ];
