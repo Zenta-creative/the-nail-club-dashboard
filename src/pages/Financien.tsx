@@ -11,7 +11,7 @@ import { Chip } from "@/components/base/badges/chip";
 import { toast } from "@/components/base/toast/toast";
 import { cx } from "@/utils/cx";
 import {
-  balance, budgetKey, ownerPayBase, downloadCsv, EXPENSE_CATEGORIES, PERSONAL_CATEGORIES, remove, uid, updateSettings, upsert, useData,
+  balance, budgetKey, finance, moneySplit, downloadCsv, EXPENSE_CATEGORIES, PERSONAL_CATEGORIES, remove, uid, updateSettings, upsert, useData,
   type CashMove, type Data, type Expense, type PayMethod, type PersonalEntry,
 } from "../lib/store";
 import { fromISO, inRange, money, money0, MONTHS_SHORT, nlDate, nlDateShort, periodRange, toISO, today, type Period } from "../lib/format";
@@ -209,11 +209,9 @@ export function Financien() {
   const bal = balance(d);
 
   // Haar eigen deel: salaris (percentage van haar eigen klanten) + overige privé-inkomsten − privé-uitgaven.
-  const pay = ownerPayBase(d, r.from, r.to);
-  const privIn = sum(rows.filter((x) => x.kind === "in" && x.scope === "prive"));
-  const uitPrive = sum(rows.filter((x) => x.kind === "uit" && x.scope === "prive"));
-  const uitZaak = sum(rows.filter((x) => x.kind === "uit" && x.scope === "zaak"));
-  const over = pay.accrued + privIn - uitPrive;
+  const f = finance(d, r.from, r.to);
+  const split = moneySplit(d);
+  const uitZaak = f.kosten;
 
   // Uitsplitsing per categorie, met budget (per maand).
   const budgets = d.settings.budgets ?? {};
@@ -302,11 +300,20 @@ export function Financien() {
       </Card>
 
       {/* Periode */}
+      <h2 className="brand-title -mb-2 text-[20px] leading-7">De zaak, {r.label}</h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Tile label="Jouw salaris" value={pay.accrued} sub={`${d.settings.ownerPayPct}% van je eigen klanten (${pay.count}×)`} />
-        <Tile label="Overige privé-inkomsten" value={privIn} sub="Ander inkomen dan je salaris" />
-        <Tile label="Uitgaven privé" value={uitPrive} sub="Jouw eigen uitgaven" />
-        <Tile label="Over" value={over} sub="Salaris + inkomsten − privé-uitgaven" tone={over < 0 ? "warn" : undefined} />
+        <Tile label="Omzet" value={f.omzet} sub="Alles in de kassa" />
+        <Tile label="Winst" value={f.winst} sub="Omzet − kosten, vóór jouw salaris" tone={f.winst < 0 ? "warn" : undefined} />
+        <Tile label="Naar jou" value={f.vanZaak} sub={f.opnames || f.inbreng ? `Salaris ${money0(f.salarisBetaald)} + opnames ${money0(f.opnames)} − inbreng ${money0(f.inbreng)}` : "Uitbetaald salaris"} />
+        <Tile label="Over in de zaak" value={f.zaakOver} sub={`Winst − wat naar jou ging. Totaal sinds de start: ${money0(split.zaak)}`} tone={f.zaakOver < 0 ? "warn" : undefined} />
+      </div>
+
+      <h2 className="brand-title -mb-2 text-[20px] leading-7">Jij (privé), {r.label}</h2>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Tile label="Ontvangen van de zaak" value={f.vanZaak} sub={`Verdiend ${money0(f.verdiend)} (${d.settings.ownerPayPct}%) · nog uit te betalen ${money0(split.teBetalen)}`} />
+        <Tile label="Overige privé-inkomsten" value={f.extraIn} sub="Extra inkomen buiten de zaak" />
+        <Tile label="Uitgaven privé" value={f.priveUit} sub="Jouw eigen uitgaven" />
+        <Tile label="Over" value={f.priveOver} sub="Ontvangen + extra inkomen − uitgaven" tone={f.priveOver < 0 ? "warn" : undefined} />
       </div>
 
       {over_.length > 0 && (

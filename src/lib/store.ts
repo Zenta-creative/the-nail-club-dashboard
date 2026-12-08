@@ -593,3 +593,35 @@ export function balance(d: Data, upTo = "9999-12-31") {
 }
 
 export const budgetKey = (scope: "zaak" | "prive", category: string) => `${scope}:${category}`;
+
+/* ------------------------------------------------- cijfers per periode (v2.4) */
+
+/**
+ * Eén plek voor de geldcijfers van een periode, zodat Financiën en Salaris & privé hetzelfde laten zien.
+ *   winst     = omzet − kosten (vóór salaris; daarover gaat de belasting)
+ *   zaakOver  = winst − uitbetaald salaris − opnames + inbreng   → wat er deze periode echt in de zaak blijft
+ *   vanZaak   = uitbetaald salaris + opnames − inbreng            → wat zij netto uit de zaak kreeg
+ *   priveOver = vanZaak + extra inkomen − privé-uitgaven          → wat zij overhoudt
+ */
+export function finance(d: Data, from: string, to: string) {
+  const inR = <T extends { date: string }>(xs: T[]) => xs.filter((x) => x.date >= from && x.date <= to);
+  const tr = inR(d.transfers);
+  const omzet = sum(inR(d.sales), (x) => x.amount);
+  const kosten = sum(inR(d.expenses), (x) => x.amount);
+  const salarisBetaald = sum(tr.filter((t) => t.kind === "salaris"), (t) => t.amount);
+  const opnames = sum(tr.filter((t) => t.kind === "opname"), (t) => t.amount);
+  const inbreng = sum(tr.filter((t) => t.kind === "inbreng"), (t) => t.amount);
+  const p = inR(d.personal);
+  const extraIn = sum(p.filter((x) => x.type === "inkomst"), (x) => x.amount);
+  const priveUit = sum(p.filter((x) => x.type === "uitgave"), (x) => x.amount);
+  const verdiend = ownerPayBase(d, from, to).accrued;
+  const winst = omzet - kosten;
+  const vanZaak = salarisBetaald + opnames - inbreng;
+  return {
+    omzet, kosten, winst, salarisBetaald, opnames, inbreng, extraIn, priveUit, verdiend,
+    zaakOver: winst - salarisBetaald - opnames + inbreng,
+    zaakNaVolledigSalaris: winst - verdiend - opnames + inbreng,
+    vanZaak,
+    priveOver: vanZaak + extraIn - priveUit,
+  };
+}

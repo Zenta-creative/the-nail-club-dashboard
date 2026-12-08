@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from 
 import { Chip } from "@/components/base/badges/chip";
 import { toast } from "@/components/base/toast/toast";
 import {
-  downloadCsv, moneySplit, ownerPayBase, PERSONAL_CATEGORIES, remove, uid, updateSettings, upsert, useData,
+  downloadCsv, finance, moneySplit, ownerPayBase, PERSONAL_CATEGORIES, remove, uid, updateSettings, upsert, useData,
   type PersonalEntry, type Transfer, type TransferKind,
 } from "../lib/store";
 import { inRange, money, nlDate, periodRange, today, type Period } from "../lib/format";
@@ -141,18 +141,13 @@ export function Prive() {
   const pay = ownerPayBase(d, r.from, r.to);
   const me = d.staff.find((s) => s.id === d.settings.ownerStaffId);
 
-  const omzet = d.sales.filter((x) => inRange(x.date, r.from, r.to)).reduce((t, x) => t + x.amount, 0);
-  const kosten = d.expenses.filter((x) => inRange(x.date, r.from, r.to)).reduce((t, x) => t + x.amount, 0);
-  const winst = omzet - kosten;
+  const f = finance(d, r.from, r.to);
   const transfers = d.transfers.filter((t) => inRange(t.date, r.from, r.to)).sort((a, b) => b.date.localeCompare(a.date));
-  const paidInPeriod = transfers.filter((t) => t.kind === "salaris").reduce((t, x) => t + x.amount, 0);
 
   // Privébudget: salaris en opnames tellen als inkomen, inbreng als uitgave naar de zaak.
   const personal = d.personal.filter((x) => inRange(x.date, r.from, r.to));
-  const fromBusiness = transfers.filter((t) => t.kind !== "inbreng").reduce((t, x) => t + x.amount, 0);
-  const toBusiness = transfers.filter((t) => t.kind === "inbreng").reduce((t, x) => t + x.amount, 0);
-  const privIn = fromBusiness + personal.filter((x) => x.type === "inkomst").reduce((t, x) => t + x.amount, 0);
-  const privOut = toBusiness + personal.filter((x) => x.type === "uitgave").reduce((t, x) => t + x.amount, 0);
+  const privIn = f.salarisBetaald + f.opnames + f.extraIn;
+  const privOut = f.inbreng + f.priveUit;
   const byCat = PERSONAL_CATEGORIES.map((c) => ({ c, v: personal.filter((x) => x.type === "uitgave" && x.category === c).reduce((t, x) => t + x.amount, 0) }))
     .filter((x) => x.v > 0)
     .sort((a, b) => b.v - a.v);
@@ -187,8 +182,8 @@ export function Prive() {
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Tile label="Geld van de zaak" value={split.zaak} sub="Kassa − kosten − opnames + inbreng, sinds de start" tone={split.zaak < 0 ? "warn" : undefined} />
-        <Tile label="Geld van jou (privé)" value={split.prive} sub="Opnames + privé-inkomen − privé-uitgaven" />
+        <Tile label="Geld van de zaak" value={split.zaak} sub="Nu nog van de zaak: kassa − kosten − uitbetaald salaris − opnames + inbreng, sinds de start" tone={split.zaak < 0 ? "warn" : undefined} />
+        <Tile label="Geld van jou (privé)" value={split.prive} sub="Uitbetaald salaris + opnames + extra inkomen − privé-uitgaven − inbreng" />
         <Tile label="Salaris nog uit te betalen" value={split.teBetalen} sub={`Opgebouwd ${money(split.opgebouwd)} · uitbetaald ${money(split.salarisBetaald)}`} />
       </div>
 
@@ -207,9 +202,11 @@ export function Prive() {
             <dl className="flex flex-col">
               <Line label={`Behandelprijs eigen klanten (${pay.count}×${me ? `, ${me.name}` : ""})`} value={money(pay.base)} />
               <Line label={`Jouw deel (${d.settings.ownerPayPct}%)`} value={money(pay.accrued)} strong />
-              <Line label="Uitbetaald in deze periode" value={money(paidInPeriod)} />
-              <Line label="Winst van de zaak (omzet − kosten)" value={money(winst)} />
-              <Line label="Na jouw salaris blijft in de zaak" value={money(winst - pay.accrued)} />
+              <Line label="Uitbetaald in deze periode" value={money(f.salarisBetaald)} />
+              <Line label="Winst van de zaak (omzet − kosten)" value={money(f.winst)} />
+              {(f.opnames > 0 || f.inbreng > 0) && <Line label="Opnames − inbreng in deze periode" value={money(f.opnames - f.inbreng)} />}
+              <Line label="Over in de zaak na wat al is uitbetaald" value={money(f.zaakOver)} strong />
+              <Line label="Over als je je hele salaris uitbetaalt" value={money(f.zaakNaVolledigSalaris)} />
             </dl>
             <p className="mt-4 text-caption-1-medium text-text-tertiary">
               Eenmanszaak: je salaris is een privé-opname, geen kostenpost. De winst blijft daardoor gelijk; daarover gaat de inkomstenbelasting. Boek je eigen salaris dus niet bij Kosten.
